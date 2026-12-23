@@ -36,8 +36,8 @@ jobs:
       - run: npm ci
       - name: Build web receiver
         run: npx tsc && npm run build
-      - name: Stage the receiver bundle
-        run: node scripts/stage-receiver.mjs
+      - name: Stage the receiver into the app ASAR
+        run: node scripts/stage-electron.mjs
       - name: Install desktop dependencies
         run: npm install --prefix desktop/electron --no-audit --no-fund
       - name: Package

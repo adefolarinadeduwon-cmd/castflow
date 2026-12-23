@@ -3,14 +3,32 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import https from "node:https";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// In a packaged build the receiver sources live inside app.asar, which Node's
+// ESM loader cannot execute directly. Extract the small receiver runtime to a
+// private per-user directory once, then fork it normally.
 const receiverDir = app.isPackaged
-  ? path.join(process.resourcesPath, "receiver")
+  ? path.join(os.homedir(), ".castflow", "app-runtime")
   : path.join(here, "receiver");
 const serverPath = path.join(receiverDir, "signaling", "server.mjs");
+
+function stageRuntime() {
+  if (!app.isPackaged) return;
+  const source = path.join(app.getAppPath(), "receiver");
+  const stamp = path.join(receiverDir, ".version");
+  const current = app.getVersion();
+  if (fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === current && fs.existsSync(serverPath)) {
+    return;
+  }
+  fs.rmSync(receiverDir, { recursive: true, force: true });
+  fs.mkdirSync(receiverDir, { recursive: true, mode: 0o700 });
+  fs.cpSync(source, receiverDir, { recursive: true });
+  fs.writeFileSync(stamp, current);
+}
 const firewallScript = app.isPackaged
   ? path.join(process.resourcesPath, "scripts", "firewall-app.ps1")
   : path.join(here, "..", "..", "scripts", "firewall-app.ps1");
@@ -40,7 +58,7 @@ function freePort() {
 }
 
 function startServer() {
-  // Always HTTPS on every interface: the local receiver and phone pairing run
+  // Always HTTPS on every interface: local viewing and phone pairing run
   // together, no menu, no mode choice.
   serverProcess = utilityProcess.fork(serverPath, ["--https", "--mdns"], {
     cwd: receiverDir,
@@ -56,18 +74,23 @@ function waitForServer(timeoutMs = 25000) {
   const started = Date.now();
   return new Promise((resolve, reject) => {
     const attempt = () => {
-      const req = https.get(url, { rejectUnauthorized: false }, (res) => {
-        res.resume();
-        resolve();
-      });
-      req.on("error", () => {
+      const req = https.request(
+        url,
+        { method: "GET", rejectUnauthorized: false },
+        (res) => {
+          res.resume();
+          resolve();
+        },
+      );
+      req.on("error", (error) => {
         if (Date.now() - started > timeoutMs) {
-          reject(new Error(`The receiver did not start at ${url}`));
+          reject(new Error(`The receiver did not start at ${url}: ${error.message}`));
         } else {
           setTimeout(attempt, 300);
         }
       });
       req.setTimeout(1500, () => req.destroy());
+      req.end();
     };
     attempt();
   });
@@ -233,16 +256,20 @@ app.on("certificate-error", (event, _contents, failedUrl, _error, _cert, callbac
 
 app.whenReady().then(async () => {
   try {
+    console.log("CastFlow ready:", { appPath: app.getAppPath(), packaged: app.isPackaged });
     port = String(await freePort());
     url = `https://127.0.0.1:${port}/`;
+    stageRuntime();
+    console.log("Starting receiver at", url);
     startServer();
     await waitForServer();
+    console.log("Receiver responding");
     buildMenu();
     buildTray();
     createWindow();
     app.on("activate", showWindow);
   } catch (error) {
-    console.error(error);
+    console.error("CastFlow startup failed:", error);
     app.quit();
   }
 });
