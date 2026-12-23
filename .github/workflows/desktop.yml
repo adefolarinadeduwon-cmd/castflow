@@ -1,0 +1,50 @@
+name: Desktop builds
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --win nsis --x64
+            artifact: release-assets/*.exe
+          - os: macos-latest
+            args: --mac dmg
+            artifact: release-assets/*.dmg
+          - os: ubuntu-latest
+            args: --linux AppImage deb
+            artifact: |
+              release-assets/*.AppImage
+              release-assets/*.deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build web receiver
+        run: npx tsc && npm run build
+      - name: Stage the receiver bundle
+        run: node scripts/stage-receiver.mjs
+      - name: Install desktop dependencies
+        run: npm install --prefix desktop/electron --no-audit --no-fund
+      - name: Package
+        working-directory: desktop/electron
+        run: npx electron-builder ${{ matrix.args }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CastFlow-desktop-${{ matrix.os }}
+          path: ${{ matrix.artifact }}
+          if-no-files-found: error

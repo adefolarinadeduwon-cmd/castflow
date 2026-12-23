@@ -32,3 +32,9 @@ jobs:
           name: CastFlow-Android-debug
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - run: cd android && gradle :app:bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CastFlow-Android-release-aab
+          path: android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
