@@ -1,0 +1,25 @@
+{
+  "name": "castflow",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CastFlow - free, local-first screen mirroring for Android, iOS, desktop and browsers.",
+  "workspaces": [
+    "protocol",
+    "signaling",
+    "web",
+    "desktop"
+  ],
+  "scripts": {
+    "build": "npm run build -w protocol && npm run build -w signaling && npm run build -w web",
+    "test": "npm run build -w protocol && npm run test -w signaling && npm run test -w web",
+    "dev": "node scripts/dev.mjs",
+    "desktop": "npm run start -w desktop",
+    "dist:desktop": "npm run dist -w desktop",
+    "lint": "npm run lint -w web"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "esbuild@0.25.12": true
+  }
+}
