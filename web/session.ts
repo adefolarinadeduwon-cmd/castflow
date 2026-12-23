@@ -122,7 +122,11 @@ export function connect(
           } else if (sender && pc) await restartIce();
           return;
         case "invalid":
-          return stop("Code expired or too many attempts");
+          return stop(
+            m.retryIn
+              ? `Too many attempts. Try again in ${m.retryIn}s.`
+              : "Code expired or too many attempts",
+          );
         case "code":
           return update({ code: m.code, url: m.url || location.origin });
         case "request":

@@ -129,9 +129,38 @@ if (args.includes("--mdns") && tls && !PUBLIC_URL) {
 const tickets = new Map();
 const rooms = new Map(),
   tries = new Map();
+// Per-IP exponential backoff for pairing guesses (memory-bounded).
+const attempts = new Map();
+function checkPairLimit(ip) {
+  const now = Date.now();
+  const state = attempts.get(ip);
+  if (!state) return { ok: true, wait: 0 };
+  if (state.blockedUntil > now)
+    return { ok: false, wait: Math.ceil((state.blockedUntil - now) / 1000) };
+  if (now - state.windowStart > 120000) {
+    attempts.delete(ip);
+    return { ok: true, wait: 0 };
+  }
+  return { ok: state.count < 10, wait: 0 };
+}
+function recordFail(ip) {
+  const now = Date.now();
+  const state = attempts.get(ip);
+  if (!state || now - state.windowStart > 120000) {
+    attempts.set(ip, { count: 1, windowStart: now, blockedUntil: 0, step: 0 });
+    return;
+  }
+  state.count += 1;
+  if (state.count >= 10) {
+    const delay = Math.min(300000, 5000 * 2 ** state.step++);
+    state.blockedUntil = now + delay;
+    state.count = 0;
+    state.windowStart = now;
+  }
+}
+if (attempts.size > 5000) attempts.clear();
 const wss = new WebSocketServer({ server, maxPayload: 4194304 });
 setInterval(() => {
-  tries.clear();
   for (const s of wss.clients) {
     if (s.dead) s.terminate();
     else {
@@ -219,12 +248,18 @@ wss.on("connection", (s, r) => {
       return;
     }
     if (t === "join" && !s.receiver && !s.other) {
-      tries.set(ip, (tries.get(ip) || 0) + 1);
+      const limit = checkPairLimit(ip);
       const a = rooms.get(m.code);
-      if (!a || tries.get(ip) > 10) {
+      if (!limit.ok) {
+        s.tell({ type: "invalid", retryIn: limit.wait });
+        return s.close();
+      }
+      if (!a) {
+        recordFail(ip);
         s.tell({ type: "invalid" });
         return s.close();
       }
+      attempts.delete(ip);
       s.browser = m.browser === true;
       s.name = String(m.name || "Device").slice(0, 40);
       s.device = String(m.deviceId || "").slice(0, 128);
