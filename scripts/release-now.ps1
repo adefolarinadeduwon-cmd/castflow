@@ -90,7 +90,10 @@ $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() + "  " + (Split-Path
 $sumFile = Join-Path $root "release-assets\SHA256SUMS-$Version.txt"
 $sum | Set-Content $sumFile -Encoding ascii
 $tag = "v$Version"
-$existing = gh release view $tag 2>$null
+$oldPref = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$null = gh release view $tag 2>$null
+$ErrorActionPreference = $oldPref
 if ($LASTEXITCODE -eq 0) {
   gh release upload $tag $exe $sumFile --clobber
 } else {
