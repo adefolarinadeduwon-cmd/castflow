@@ -1,5 +1,21 @@
 import { peer, describe } from "./media";
 import { plan, adapt } from "./plans";
+
+/** Stable per-browser id. Self-declared: a convenience label, not authentication. */
+function deviceId(): string {
+  const key = "castflow.device";
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id =
+      typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+            b.toString(16).padStart(2, "0"),
+          ).join("");
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
 export function connect(
   sender: boolean,
   code: string,
@@ -40,6 +56,7 @@ export function connect(
                 type: "join",
                 browser: true,
                 code,
+                deviceId: deviceId(),
                 name: "Browser • " + navigator.platform,
               }
             : { type: "register", browser: true },
@@ -109,7 +126,13 @@ export function connect(
         case "code":
           return update({ code: m.code, url: m.url || location.origin });
         case "request":
-          return update({ request: m.name, code: "" });
+          return update({
+            request: m.name,
+            requestTrusted: !!m.trusted,
+            code: "",
+          });
+        case "trusted":
+          return update({ trusted: m.devices });
         case "accept":
           return update({ approved: true, profile: m.profile });
         case "pause":

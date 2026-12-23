@@ -713,10 +713,24 @@ function App() {
                   {s.request ? (
                     <>
                       <p>Allow this device to cast to your screen?</p>
+                      {s.requestTrusted && (
+                        <p className="trustedBadge">Previously approved device</p>
+                      )}
+                      <label>
+                        <input type="checkbox" id="remember" /> Remember this
+                        device
+                      </label>
                       <button
                         className="primary"
                         onClick={() => {
-                          session.current?.send({ type: "accept", profile });
+                          session.current?.send({
+                            type: "accept",
+                            profile,
+                            remember:
+                              document.querySelector<HTMLInputElement>(
+                                "#remember",
+                              )?.checked === true,
+                          });
                           if (profile === "Streamer") output(true);
                           set({
                             ...s,
@@ -906,7 +920,40 @@ function App() {
             </button>
           </div>
           {modal === "Network" ? (
-            network.settings
+            <>
+              {network.settings}
+              <h3>Previously approved devices</h3>
+              {s.trusted?.length ? (
+                <ul className="trustedList">
+                  {s.trusted.map((d: any) => (
+                    <li key={d.id}>
+                      <span>{d.name}</span>
+                      <button
+                        className="stop"
+                        onClick={() =>
+                          session.current?.send({
+                            type: "trusted-remove",
+                            id: d.id,
+                          })
+                        }
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>
+                  No remembered devices yet. Accept a device with "Remember this
+                  device" to list it here.
+                </p>
+              )}
+              <button
+                onClick={() => session.current?.send({ type: "trusted-list" })}
+              >
+                Refresh list
+              </button>
+            </>
           ) : modal === "Built-in cast" ? (
             <>
               <h3>Built-in cast · experimental</h3>

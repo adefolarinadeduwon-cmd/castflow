@@ -4,6 +4,7 @@ import https from "node:https";
 import fs from "node:fs";
 import { randomInt, randomUUID } from "node:crypto";
 import { interfaces, gateway, selfSigned } from "./network.mjs";
+import { trusted } from "./trusted.mjs";
 import { X509Certificate } from "node:crypto";
 import { Bonjour } from "bonjour-service";
 const args = process.argv.slice(2);
@@ -209,6 +210,7 @@ wss.on("connection", (s, r) => {
       s.browser = m.browser === true;
       s.receiver = true;
       register();
+      s.tell({ type: "trusted", devices: trusted.list() });
       return;
     }
     if (t === "join" && !s.receiver && !s.other) {
@@ -219,6 +221,9 @@ wss.on("connection", (s, r) => {
         return s.close();
       }
       s.browser = m.browser === true;
+      s.name = String(m.name || "Device").slice(0, 40);
+      s.device = String(m.deviceId || "").slice(0, 128);
+      s.trusted = trusted.has(s.device);
       rooms.delete(m.code);
       clearTimeout(a.timer);
       a.other = s;
@@ -226,14 +231,32 @@ wss.on("connection", (s, r) => {
       a.timer = setTimeout(() => s.close(), 30000);
       a.tell({
         type: "request",
-        name: String(m.name || "Device").slice(0, 40),
+        name: s.name,
+        trusted: s.trusted,
       });
+      return;
+    }
+    if (t === "trusted-list" && s.receiver) {
+      s.tell({ type: "trusted", devices: trusted.list() });
+      return;
+    }
+    if (t === "trusted-remove" && s.receiver) {
+      s.tell({ type: "trusted", devices: trusted.remove(String(m.id || "")) });
       return;
     }
     if (!s.other) return;
     if (t === "accept" && s.receiver && !s.ok) {
       clear();
       s.ok = s.other.ok = true;
+      if (s.other.device) {
+        s.tell({
+          type: "trusted",
+          devices:
+            m.remember === true
+              ? trusted.add(s.other.device, s.other.name)
+              : trusted.list(),
+        });
+      }
       if (s.browser && s.other.browser)
         for (const client of [s, s.other]) {
           client.token = randomUUID();
