@@ -18,10 +18,14 @@ export async function describe(p: RTCPeerConnection) {
   await p.setLocalDescription();
   if (p.iceGatheringState !== "complete")
     await new Promise<void>((resolve) => {
-      p.onicegatheringstatechange = () => {
-        if (p.iceGatheringState === "complete") resolve();
+      const done = () => {
+        if (p.iceGatheringState !== "complete") return;
+        p.removeEventListener("icegatheringstatechange", done);
+        clearTimeout(timer);
+        resolve();
       };
-      setTimeout(resolve, 5000);
+      const timer = setTimeout(done, 5000);
+      p.addEventListener("icegatheringstatechange", done);
     });
   return p.localDescription;
 }

@@ -173,6 +173,19 @@ export function connect(
           break;
         case "answer":
           await pc.setRemoteDescription({ type: "answer", sdp: m.sdp });
+          break;
+        case "ice":
+          if (m.candidate && pc) {
+            try {
+              await pc.addIceCandidate({
+                candidate: m.candidate,
+                sdpMid: m.sdpMid ?? undefined,
+                sdpMLineIndex: m.sdpMLineIndex ?? undefined,
+              });
+            } catch {
+              /* stale candidate during a reconnect */
+            }
+          }
       }
     } catch {
       stop("Negotiation failed. Try another browser or network.");
@@ -196,6 +209,17 @@ export function connect(
   }
   function init() {
     pc = peer(stream);
+    // Trickle ICE improves connection on hotspot/USB networks where full
+    // gathering would otherwise wait for unreachable candidates.
+    pc.onicecandidate = (e) => {
+      if (e.candidate)
+        send({
+          type: "ice",
+          candidate: e.candidate.candidate,
+          sdpMid: e.candidate.sdpMid,
+          sdpMLineIndex: e.candidate.sdpMLineIndex,
+        });
+    };
     pc.ontrack = (e) => {
       try {
         if ("jitterBufferTarget" in e.receiver)
@@ -373,11 +397,17 @@ export function connect(
             /* platform congestion control */
           }
         const offer = await describe(pc);
-        if (!offer?.sdp.includes("a=candidate:"))
-          return stop(
-            "No direct route. Pair again and select local server mode.",
-          );
-        send(offer);
+        // Send the offer even when no candidates were gathered: trickle ICE
+        // and connection-state monitoring handle recovery. Don't fail before
+        // the receiver has had a chance to answer.
+        send({ type: "offer", sdp: offer?.sdp ?? "" });
+        setTimeout(() => {
+          if (!ended && pc.connectionState !== "connected")
+            update({
+              reason:
+                "Direct connection is slow. Reconnect and tick local server mode if it stays blank.",
+            });
+        }, 12000);
       }
     } catch {
       stop("Screen capture canceled or unavailable");

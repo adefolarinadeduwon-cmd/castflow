@@ -52,18 +52,19 @@ const handler = (req, res) => {
       ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
         req.socket.remoteAddress,
       ) && /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(req.headers.host);
-    const rows =
-      local && !PUBLIC_URL
-        ? interfaces().map((x) => ({
-            ...x,
-            allowed: !!(
-              x.allowed &&
-              leaf?.checkIP(x.ip) &&
-              ["::", "0.0.0.0", x.ip].includes(HOST) &&
-              !(HOST === "0.0.0.0" && x.ip.includes(":"))
-            ),
-          }))
-        : [];
+    // LAN clients need the same adapter list (for their QR/origin), not just
+    // localhost. Only the default gateway is restricted to local callers.
+    const rows = !PUBLIC_URL
+      ? interfaces().map((x) => ({
+          ...x,
+          allowed: !!(
+            x.allowed &&
+            leaf?.checkIP(x.ip) &&
+            ["::", "0.0.0.0", x.ip].includes(HOST) &&
+            !(HOST === "0.0.0.0" && x.ip.includes(":"))
+          ),
+        }))
+      : [];
     res.writeHead(200, {
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
@@ -212,15 +213,31 @@ wss.on("connection", (s, r) => {
   }
   s.on("close", (code) => {
     clear();
-    if (code === 1006 && s.token) {
+    if (code === 1006 && s.token && s.other) {
       s.expiry = setTimeout(finish, 24000);
       if (s.other.readyState === 1) s.other.tell({ type: "recovering" });
     } else finish();
   });
   s.on("message", (raw, binary) => {
     if (binary) {
-      if (s.bridge && s.other?.bufferedAmount < 8388608) s.other.send(raw);
-      else s.close();
+      const peer = s.other;
+      if (
+        s.bridge &&
+        peer &&
+        peer.readyState === 1 &&
+        peer.bufferedAmount < 8388608
+      ) {
+        try {
+          peer.send(raw);
+        } catch {
+          s.close(1011, "bridge reader closed");
+        }
+      } else if (peer?.bufferedAmount >= 8388608) {
+        // Brief backpressure: drop the chunk rather than killing the session.
+        // MediaSource recovers on the next keyframe.
+      } else {
+        s.close(1011, "bridge not ready");
+      }
       return;
     }
     if (raw.length > 65536) return s.close();
@@ -323,8 +340,8 @@ wss.on("connection", (s, r) => {
     if (
       s.ok &&
       (s.receiver
-        ? ["answer"]
-        : ["offer", "pause", "resume", "stats"]
+        ? ["answer", "ice"]
+        : ["offer", "ice", "pause", "resume", "stats"]
       ).includes(t)
     )
       s.other.tell(m);
