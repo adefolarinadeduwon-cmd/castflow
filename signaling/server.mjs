@@ -172,11 +172,20 @@ setInterval(() => {
 wss.on("connection", (s, r) => {
   const ip = r.socket.remoteAddress,
     origin = r.headers.origin;
-  if (
-    origin &&
-    origin !== (PUBLIC_URL || (tls ? "https" : "http") + "://" + r.headers.host)
-  )
-    return s.close();
+  // Cross-origin WebSocket hijacking guard. Accept the request's own host
+  // (covers LAN IP, localhost and reverse-proxy hosts) plus an explicitly
+  // configured PUBLIC_URL; reject everything else.
+  const selfOrigin = (tls ? "https" : "http") + "://" + r.headers.host;
+  const allowed = new Set([selfOrigin]);
+  if (PUBLIC_URL) allowed.add(PUBLIC_URL.replace(/\/$/, ""));
+  const port = ":" + (process.env.PORT || "4173");
+  if (r.headers.host?.endsWith(port)) {
+    const host = r.headers.host.slice(0, -port.length);
+    if (/^(\d{1,3}\.){3}\d{1,3}$|^\[[\da-f:]+\]$|^localhost$/i.test(host)) {
+      allowed.add((tls ? "https" : "http") + "://" + host + port);
+    }
+  }
+  if (origin && !allowed.has(origin)) return s.close();
   s.on("pong", () => (s.dead = false));
   s.tell = (data) => s.send(JSON.stringify(data));
   function clear() {
