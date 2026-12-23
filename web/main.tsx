@@ -1404,4 +1404,37 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+class Boundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  override state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  override componentDidCatch(error: Error) {
+    console.error("CastFlow interface error", error);
+  }
+  override render() {
+    if (this.state.error)
+      return (
+        <div className="crash">
+          <h1>The interface hit an error</h1>
+          <p>
+            Casting is isolated from the interface. Reload to recover;
+            disconnect the device if it repeats.
+          </p>
+          <pre>{this.state.error.message}</pre>
+          <button className="primary" onClick={() => location.reload()}>
+            Reload
+          </button>
+        </div>
+      );
+    return this.props.children;
+  }
+}
+createRoot(document.getElementById("root")!).render(
+  <Boundary>
+    <App />
+  </Boundary>,
+);

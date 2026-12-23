@@ -21,6 +21,8 @@ try {
   const base = "http://127.0.0.1:" + (process.env.TEST_PORT || 4173) + "/";
   await r.goto(base);
   await r.click(".heading button:last-child");
+  // Experimental profiles are opt-in: select the Experimental channel first.
+  await r.locator(".channels button").filter({ hasText: "Experimental" }).click();
   await r.locator(".modes button").last().click();
   assert.match(
     await r.locator(".report").innerText(),
