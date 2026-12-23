@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import { connect } from "./session";
 import { plan } from "./plans";
+import { browserRegistry, pickRecordingFormat } from "./flex";
 import { Quality } from "./Quality";
 import { interpolate } from "./interpolate";
 import { Waves } from "./Waves";
@@ -328,18 +329,10 @@ function App() {
     c.getContext("2d")!.drawImage(v, 0, 0);
     c.toBlob((b) => b && download(b, "png"));
   }
-  function bestRecordingType(): [string, string] | null {
-    if (typeof MediaRecorder === "undefined") return null;
-    const candidates: Array<[string, string]> = [
-      ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', "mp4"],
-      ['video/x-matroska;codecs="avc1.42E01E,opus"', "mkv"],
-      ['video/webm;codecs="vp9,opus"', "webm"],
-      ['video/webm;codecs="vp8,opus"', "webm"],
-      ["video/webm", "webm"],
-    ];
-    for (const entry of candidates)
-      if (MediaRecorder.isTypeSupported(entry[0])) return entry;
-    return null;
+  function bestRecordingType() {
+    return typeof MediaRecorder === "undefined"
+      ? null
+      : pickRecordingFormat((type) => MediaRecorder.isTypeSupported(type));
   }
   function toggleRecording() {
     if (rec) {
@@ -427,6 +420,15 @@ function App() {
         trustedDevices: (s.trusted || []).map((d: any) => d.name),
       },
       stats: s.stats || {},
+      capabilities: browserRegistry()
+        .report()
+        .map((entry) => ({
+          capability: entry.capability,
+          selected: entry.selected?.id ?? null,
+          available: entry.implementations
+            .filter((i) => i.available)
+            .map((i) => i.id),
+        })),
       network,
     };
     download(
