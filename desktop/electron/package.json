@@ -48,6 +48,15 @@
       "icon": "icon.ico",
       "artifactName": "CastFlow-Setup-${version}.${ext}"
     },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "AudioVideo",
+      "icon": "icon-256.png"
+    },
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.video"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
