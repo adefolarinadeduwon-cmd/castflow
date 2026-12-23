@@ -7,7 +7,8 @@ Profile: `adefolarinadeduwon-cmd`, git user configured with GitHub noreply email
 
 ## State at handoff
 
-- `main` is pushed through commit `4701bb8` + later packaging work; check `git log --oneline -8` and `git status` first.
+- `main` is pushed through commit `9a0d91c`; check `git log --oneline -8` and `git status` first.
+- **Windows installer packaging bug FIXED and verified**: the installed app previously failed with `ERR_MODULE_NOT_FOUND: ws` because electron-builder's ASAR integrity step strips `node_modules` from `extraResources`. `desktop/electron/main.mjs` now extracts the ASAR-bundled receiver to `~/.castflow/app-runtime` on startup. Clean install → launch → `CastFlow • Receiver` window → HTTPS 200 → uninstall verified. Fresh EXE and SHA256SUMS uploaded to release v0.3.0 (`8e7ea521…`).
 - Tests: `npm test` → 25/25 pass locally (needs `node signaling/server.mjs` running and `CHROME` pointed at `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`).
 - `npx tsc` and `npm run build` pass. `npm audit`: 0 vulnerabilities.
 - Windows installer built with electron-builder NSIS, verified installed → launched → served HTTPS → uninstalled cleanly. NOTE: a late packaging fix (ASAR runtime extraction in `desktop/electron/main.mjs`) was being verified when the handoff was scheduled - re-run the install smoke test before publishing that EXE.
