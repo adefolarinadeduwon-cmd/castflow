@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest something that would make CastFlow better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the use case, not just the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Android sender
+        - iOS sender
+        - Desktop receiver
+        - Web receiver
+        - Browser sender
+        - Signaling / networking
+        - Modes / performance
+        - No-app casting (Miracast/AirPlay)
+        - UI / accessibility
+        - Docs
+        - Other
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Project rules
+      options:
+        - label: This feature can be free for everyone (no paywall, account, ad or watermark).
+          required: true
+        - label: This does not require bypassing DRM, OS permissions or platform security.
+          required: true
