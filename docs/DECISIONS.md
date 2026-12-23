@@ -1,0 +1,9 @@
+# CastFlow 0.2 audit and decisions
+
+The checkout has a single npm root with React, Vite, TypeScript, ws and Node 24.22.3 / npm 11.19.1. The runtime protocol lives in signaling/server.mjs and protocol/README.md. Preserve compatibility with the existing native clients. The original signaling recovery test passed before edits. The supplied script describes additional workspaces and Electron targets that were absent.
+
+Version 0.2 extends the browser receiver and browser sender. Profile names travel in the existing accept message. Sender settings and receiver measurements stay distinct. Auto starts at 1080p60. On direct WebRTC it requests lower bitrates and resolution when reported loss exceeds 2 percent or jitter exceeds 50 ms. Recovery requires 30 fresh stable polls. Browser support for sender parameters varies. The WebM bridge uses the chosen bitrate target without this adaptive path. Signaling tickets and bridge consent remain unchanged.
+
+The picture processor uses a three-weight softmax classifier over nine candidate displacements. Training uses synthetic grayscale translations with noise. Run python scripts/train.py from the project root with NumPy installed. No model downloads or frame uploads occur at runtime. The 97.85 percent held-out result concerns the synthetic direction classification task alone. It cannot predict video quality, game latency or frame rate. The GPU shader reads two consecutive source textures, estimates an intermediate image and schedules the source frame after half the input interval. It adds work. Avoid it on restricted hardware. No native GPU benchmark was possible here.
+
+Pending roadmap work includes signed native desktop installers, native cast service discovery, integrated multi-view and kiosk management, trusted device persistence, native phone audio and the extended hardware benchmark matrix. No new APK is required for the browser and local source features.
