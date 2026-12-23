@@ -31,7 +31,7 @@ jobs:
       - run: npm install -w desktop
       - run: npm run dist:desktop
       - name: Publish draft release with the installer
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: desktop/dist/*.exe
           draft: true
