@@ -152,11 +152,13 @@ export function connect(
           sourceUrl = URL.createObjectURL(source);
           source.onsourceopen = () => {
             try {
-              buffer = source.addSourceBuffer(
-                m.audio
-                  ? 'video/webm; codecs="vp8,opus"'
-                  : 'video/webm; codecs="vp8"',
-              );
+              const type =
+                typeof m.mimeType === "string" && m.mimeType
+                  ? m.mimeType
+                  : m.audio
+                    ? 'video/webm; codecs="vp8,opus"'
+                    : 'video/webm; codecs="vp8"';
+              buffer = source.addSourceBuffer(type);
               buffer.onupdateend = pump;
               buffer.onerror = () => stop("Playback error");
               pump();
@@ -334,13 +336,25 @@ export function connect(
     }, 1000 / mode.hz);
   }
   let bridgeRate = 4500000;
+  function bridgeMime(audio: boolean): string {
+    const candidates = [
+      audio ? "video/webm;codecs=vp8,opus" : "video/webm;codecs=vp8",
+      audio ? "video/webm;codecs=vp9,opus" : "video/webm;codecs=vp9",
+      "video/webm",
+    ];
+    for (const type of candidates)
+      if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(type))
+        return type;
+    return "";
+  }
   function startBridge() {
     const audio = !!stream.getAudioTracks().length;
+    const mimeType = bridgeMime(audio);
     recorder = new MediaRecorder(stream, {
-      mimeType: audio ? "video/webm;codecs=vp8,opus" : "video/webm;codecs=vp8",
+      ...(mimeType ? { mimeType } : {}),
       videoBitsPerSecond: bridgeRate,
     });
-    send({ type: "bridge", audio });
+    send({ type: "bridge", audio, mimeType: recorder.mimeType || mimeType });
     recorder.ondataavailable = (e) => {
       if (!ended && socket.readyState === 1 && e.data.size) {
         if (socket.bufferedAmount > 8388608) return stop("Network too slow");
