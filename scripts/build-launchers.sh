@@ -1,10 +1,12 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+version=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -n 1)
+[ -n "$version" ]
 sh scripts/portable.sh
 stage=$(mktemp -d)
 cp desktop/native/main.go "$stage/"
-cp ../CastFlow-Receiver-0.3.zip "$stage/receiver.zip"
+cp "../CastFlow-Receiver-$version.zip" "$stage/receiver.zip"
 out="$PWD/../launchers"
 mkdir -p "$out"
 cd "$stage"

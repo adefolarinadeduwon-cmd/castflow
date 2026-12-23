@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+version=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' package.json | head -n 1)
+[ -n "$version" ]
 npm run build
 folder=$(mktemp -d)
 mkdir -p "$folder/CastFlow/node_modules"
@@ -13,5 +15,6 @@ cp scripts/firewall.ps1 "$folder/CastFlow/"
 sed 's/launch.mjs/launch.mjs --https --mdns/' "$folder/CastFlow/Start.cmd" > "$folder/CastFlow/Phone.cmd"
 sed 's/launch.mjs/launch.mjs --https --mdns/' "$folder/CastFlow/Start.sh" > "$folder/CastFlow/Phone.sh"
 chmod +x "$folder/CastFlow/Phone.sh"
-dest=$PWD/../CastFlow-Receiver-0.3.zip
+dest=$PWD/../CastFlow-Receiver-$version.zip
 (cd "$folder" && zip -qr "$dest" CastFlow)
+echo "receiver bundle: $dest"
