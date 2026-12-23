@@ -20,10 +20,7 @@ test("adds, lists and persists approved devices", () => {
   assert.equal(s.list().length, 2);
   // A fresh store on the same directory reads the file back.
   const again = createTrustedStore(dir);
-  assert.deepEqual(
-    again.list().map((d) => d.name).sort(),
-    ["iPad", "Pixel 8"],
-  );
+  assert.deepEqual(again.list().map((d) => d.name).sort(), ["Pixel 8", "iPad"]);
   const raw = fs.readFileSync(path.join(dir, "trusted.json"), "utf8");
   assert.ok(!raw.includes("\u0000"));
 });

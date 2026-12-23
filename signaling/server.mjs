@@ -210,7 +210,6 @@ wss.on("connection", (s, r) => {
       s.browser = m.browser === true;
       s.receiver = true;
       register();
-      s.tell({ type: "trusted", devices: trusted.list() });
       return;
     }
     if (t === "join" && !s.receiver && !s.other) {
