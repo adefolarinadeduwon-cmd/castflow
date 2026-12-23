@@ -1,71 +1,85 @@
-{
-  "name": "castflow-desktop",
-  "productName": "CastFlow",
-  "version": "0.3.0",
-  "description": "CastFlow desktop receiver - free local screen mirroring",
-  "author": "CastFlow contributors",
-  "private": true,
-  "packageManager": "traversal@0",
-  "type": "module",
-  "main": "main.mjs",
-  "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win nsis --x64"
-  },
-  "devDependencies": {
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
-  },
-  "build": {
-    "appId": "app.castflow.receiver",
-    "productName": "CastFlow",
-    "electronLanguages": ["en-US"],
-    "directories": {
-      "output": "../../release-assets"
-    },
-    "files": [
-      "main.mjs",
-      "package.json",
-      "tray.png"
-    ],
-    "extraResources": [
-      {
-        "from": "receiver",
-        "to": "receiver"
-      },
-      {
-        "from": "../../scripts/firewall-app.ps1",
-        "to": "scripts/firewall-app.ps1"
-      }
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": ["x64"]
-        }
-      ],
-      "icon": "icon.ico",
-      "artifactName": "CastFlow-Setup-${version}.${ext}"
-    },
-    "linux": {
-      "target": ["AppImage", "deb"],
-      "category": "AudioVideo",
-      "icon": "icon-256.png"
-    },
-    "mac": {
-      "target": ["dmg"],
-      "category": "public.app-category.video"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowElevation": true,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "CastFlow",
-      "deleteAppDataOnUninstall": false
-    }
-  }
+﻿{
+    "name":  "castflow-desktop",
+    "productName":  "CastFlow",
+    "version":  "0.3.0",
+    "description":  "CastFlow desktop receiver - free local screen mirroring",
+    "author":  "CastFlow contributors",
+    "private":  true,
+    "packageManager":  "traversal@0",
+    "type":  "module",
+    "main":  "main.mjs",
+    "scripts":  {
+                    "start":  "electron .",
+                    "dist":  "electron-builder --win nsis --x64"
+                },
+    "devDependencies":  {
+                            "electron":  "^45.8.2",
+                            "electron-builder":  "^26.18.0"
+                        },
+    "build":  {
+                  "appId":  "app.castflow.receiver",
+                  "productName":  "CastFlow",
+                  "electronLanguages":  [
+                                            "en-US"
+                                        ],
+                  "directories":  {
+                                      "output":  "../../release-assets"
+                                  },
+                  "files":  [
+                                "main.mjs",
+                                "package.json",
+                                "tray.png"
+                            ],
+                  "extraResources":  [
+                                         {
+                                             "from":  "receiver",
+                                             "to":  "receiver"
+                                         },
+                                         {
+                                             "from":  "../../scripts/firewall-app.ps1",
+                                             "to":  "scripts/firewall-app.ps1"
+                                         }
+                                     ],
+                  "win":  {
+                              "target":  [
+                                             {
+                                                 "target":  "nsis",
+                                                 "arch":  [
+                                                              "x64"
+                                                          ]
+                                             }
+                                         ],
+                              "icon":  "icon.ico",
+                              "artifactName":  "CastFlow-Setup-${version}.${ext}"
+                          },
+                  "linux":  {
+                                "target":  [
+                                               "AppImage",
+                                               "deb"
+                                           ],
+                                "category":  "AudioVideo",
+                                "icon":  "icon-256.png"
+                            },
+                  "mac":  {
+                              "target":  [
+                                             "dmg"
+                                         ],
+                              "category":  "public.app-category.video"
+                          },
+                  "nsis":  {
+                               "oneClick":  false,
+                               "perMachine":  false,
+                               "allowElevation":  true,
+                               "allowToChangeInstallationDirectory":  true,
+                               "createDesktopShortcut":  true,
+                               "createStartMenuShortcut":  true,
+                               "shortcutName":  "CastFlow",
+                               "deleteAppDataOnUninstall":  false
+                           }
+              },
+    "homepage":  "https://github.com/adefolarinadeduwon-cmd/castflow",
+    "repository":  {
+                       "type":  "git",
+                       "url":  "git+https://github.com/adefolarinadeduwon-cmd/castflow.git"
+                   }
 }
