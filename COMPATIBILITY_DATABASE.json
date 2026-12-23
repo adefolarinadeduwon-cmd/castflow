@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "updated": "2026-12-23",
+  "rules": [
+    "Only verified capabilities are listed.",
+    "Anything not tested stays in 'unknown' - never guess a device capability.",
+    "Add an entry only from a real device run with a recorded result."
+  ],
+  "devices": [
+    {
+      "id": "windows-dev-host",
+      "platform": "windows",
+      "role": "receiver",
+      "model": "development PC",
+      "verified": {
+        "electronShell": true,
+        "httpsLocal": true,
+        "windowTitle": "CastFlow • Receiver",
+        "installer": "CastFlow-Setup-0.3.0.exe",
+        "smokeTest": "HTTPS 200 on a dynamic loopback port"
+      },
+      "unknown": [
+        "hardware decode profile",
+        "maximum sustained fps",
+        "8K capture",
+        "HDR",
+        "virtual camera"
+      ]
+    },
+    {
+      "id": "android-ci",
+      "platform": "android",
+      "role": "sender",
+      "model": "GitHub Actions emulator-free build",
+      "verified": {
+        "assembleDebug": true,
+        "bundleRelease": true
+      },
+      "unknown": [
+        "device install",
+        "MediaProjection consent",
+        "codec support",
+        "audio capture",
+        "USB discovery",
+        "frame rate"
+      ]
+    }
+  ]
+}
