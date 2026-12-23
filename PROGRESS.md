@@ -63,3 +63,34 @@ Existing paths stay authoritative until each migration is verified:
 | core/security | `signaling/trusted.mjs`, pairing in `signaling/server.mjs` |
 | tests / benchmarks | `tests/`, `docs/validation.md` |
 | docs | `docs/`, `README.md`, `BUILD_SCRIPT.md` |
+
+## V4.0 production brief - status map
+
+The V4.0 brief (hybrid capture, audio matrix, virtual capture card, CloudCast, SmartRoute, SmoothFrame, ZeroLag, Vision, ThermalGuard, benchmark center and full native packaging) is the long-term target. Nothing below is marked done without a verified artifact, a test or a benchmark.
+
+| Workstream | Status | What exists / why not |
+| --- | --- | --- |
+| Hybrid Capture Engine (5 engines) | Partial | DirectCast and AirCast run through WebRTC/browser capture; the virtual-capture output exists as a clean OBS-friendly window; CloudCast and Hardware Capture Bridge are not implemented. |
+| Competitor problem database | Not started | Needs sourced research (real reviews/issues). Never invent quotes; record application, URL, date and category per entry. |
+| DirectCast USB engine | Partial | USB tethering / ADB-forwarding paths are documented; no Android device or SDK on this machine to build a discovery wizard or verify drivers. |
+| AirCast wireless engine | Done (local) | LAN, QR/manual IP, hotspot/USB tether detection, mDNS in phone mode, self-signed HTTPS with fingerprint, adaptive profiles. IPv6 LAN partially covered. |
+| Virtual capture card | Partial | Clean window output for OBS/Streamlabs/TikTok Studio works. A native OBS source plugin or virtual-camera driver is not implemented: it needs the C++ OBS SDK and a signed Windows driver. |
+| CloudCast engine | Not implemented | Optional self-hosted relay (coturn/MediaMTX) is a future milestone; no hosted GPU or relay bandwidth is promised. |
+| SmartRoute | Partial | Interface picker and direct-link detection exist; automatic transport switching needs native control of capture sources. |
+| GPU acceleration | Partial | Electron GPU feature status, WebRTC hardware decode where the OS provides it, hardware encoder selection by the browser. No native encoder control yet. |
+| SmoothFrame / ZeroLag | Partial | Modes with jitter targets, adaptive bitrate and separately measured capture/encode/decode/present rates. No custom frame-pacing engine. |
+| AudioMatrix | Not implemented | Needs native audio capture and mixing; browser audio is limited to the selected surface. |
+| GameBoost / ThermalGuard | Partial | Gaming profiles and Auto adaptation exist; thermal hysteresis needs device APIs and real hardware. |
+| 8K / 240 FPS | Experimental UI only | Settings exist but must stay gated until a real-device benchmark confirms the exact combination. No capable hardware here. |
+| Vision AI enhancement | Not implemented | The optional interpolation shader is off by default and must never count as captured frames. Upscaling/enhancement not built. |
+| AutoRecover | Done | Ticket, restore, recovering and replay-rejection flow covered by tests. |
+| Black-screen detection | Not implemented | Next candidate: diagnose protected content, permission loss, decoder failure and show a fallback. |
+| Connection Repair Center | Partial | Network dialog, firewall helper and docs. Full diagnostic suite and report export are pending. |
+| Recording Studio | Partial | WebM recording, pause/resume of recording where the browser supports it, screenshots. MP4/MKV, replay buffer and crash recovery are pending. |
+| OBS / streaming integration | Partial | Window capture with clean output. Native OBS source and virtual camera are pending as above. |
+| Hardware capture bridge | Not implemented | Requires UVC capture hardware to implement and verify. |
+| Lite mode | Done | Low-memory detection and reduced UI/processing. |
+| Benchmark Center | Partial | Automated test harness under tests/. No in-app benchmark UI yet. |
+| Installers | Partial | Windows Setup.exe, Android APK and AAB (CI), DMG/AppImage/DEB through the Desktop builds workflow. IPA is blocked by Apple signing/macOS credentials. |
+
+Next implementable items on this machine: black-screen diagnostics, in-app benchmark export, recording-format fallbacks, and sourced competitor research.
