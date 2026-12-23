@@ -90,7 +90,8 @@ The V4.0 brief (hybrid capture, audio matrix, virtual capture card, CloudCast, S
 | OBS / streaming integration | Partial | Window capture with clean output. Native OBS source and virtual camera are pending as above. |
 | Hardware capture bridge | Not implemented | Requires UVC capture hardware to implement and verify. |
 | Lite mode | Done | Low-memory detection and reduced UI/processing. |
-| Benchmark Center | Partial | Automated test harness under tests/. No in-app benchmark UI yet. |
+| Benchmark Center | Partial | `web/benchmark.ts` records only measured presented FPS and WebRTC stats; toolbar Gauge starts/stops and exports JSON. Physical glass-to-glass latency and CPU/GPU load still need test equipment. |
+| Pairing brute-force protection | Done | Exponential per-IP backoff (10 failures → 5 s → 10 s → ... capped at 5 min), `retryIn` feedback, counter reset on valid code; 28/28 tests green |
 | Installers | Partial | Windows Setup.exe, Android APK and AAB (CI), DMG/AppImage/DEB through the Desktop builds workflow. IPA is blocked by Apple signing/macOS credentials. |
 
 Next implementable items on this machine: black-screen diagnostics, in-app benchmark export, recording-format fallbacks, and sourced competitor research.

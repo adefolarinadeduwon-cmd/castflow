@@ -4,7 +4,8 @@ Updated 2026-12-23. Only artifacts that exist are listed.
 
 | Artifact | Where | Size | Verified |
 | --- | --- | --- | --- |
-| Windows installer `CastFlow-Setup-0.3.0.exe` | GitHub release v0.3.0 | ~113 MB | Yes - packaged app launched, window opened, HTTPS 200 |
+| Windows installer `CastFlow-Setup-0.3.0.exe` | GitHub release v0.3.0 | ~113 MB | Yes - clean install, unpacked runtime from ASAR, launched native window, HTTPS 200, uninstaller removed all files and shortcuts |
+| Linux AppImage / DEB | GitHub release v0.3.0 / CI artifact | ~100 MB each | Built by `desktop.yml` on ubuntu-latest |
 | Android APK `CastFlow-Android-0.3.0.apk` | GitHub release v0.3.0 | ~49 MB | CI build only (debug-signed, no device test) |
 | Android AAB | Release v0.3.0 (once uploaded) / CI artifact | - | CI build only, unsigned |
 | macOS DMG (arm64) | Release v0.3.0 (once uploaded) | ~119 MB | CI build only, not notarized |
