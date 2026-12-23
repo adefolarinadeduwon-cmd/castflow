@@ -16,6 +16,7 @@ import {
   Camera,
   Circle,
   Download,
+  Gauge,
   Maximize,
   Minimize,
   Ratio,
@@ -42,6 +43,7 @@ import {
 import { connect } from "./session";
 import { plan } from "./plans";
 import { browserRegistry, pickRecordingFormat } from "./flex";
+import { BenchmarkRecorder, sampleFromStats } from "./benchmark";
 import { Quality } from "./Quality";
 import { interpolate } from "./interpolate";
 import { Waves } from "./Waves";
@@ -101,6 +103,7 @@ function App() {
     [generated, rate] = state(0),
     [problem, warn] = state(""),
     [stall, setStall] = state(0),
+    [bench, setBench] = state(false),
     [blackout, hide] = state(false);
   const [local, source] = state<{
     stream: string | MediaStream;
@@ -198,6 +201,7 @@ function App() {
     video = useRef<HTMLVideoElement>(null),
     panel = useRef<HTMLDivElement>(null),
     recorder = useRef<MediaRecorder | null>(null),
+    benchmark = useRef(new BenchmarkRecorder()),
     pausedRef = useRef(false);
   useEffect(() => {
     pausedRef.current = !!s.paused;
@@ -309,6 +313,13 @@ function App() {
               framesDropped: v.getVideoPlaybackQuality().droppedVideoFrames,
             },
           }));
+        if (benchmark.current.active)
+          benchmark.current.record(
+            sampleFromStats(
+              id !== undefined ? (n * 1000) / (now - start) : null,
+              s.stats || {},
+            ),
+          );
         n = 0;
         start = now;
       },
@@ -435,6 +446,23 @@ function App() {
       new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
       "json",
     );
+  }
+  function toggleBenchmark() {
+    if (bench) {
+      const result = benchmark.current.stop();
+      setBench(false);
+      if (result)
+        download(
+          new Blob([JSON.stringify(result, null, 2)], {
+            type: "application/json",
+          }),
+          "json",
+        );
+      else warn("No samples were recorded.");
+    } else {
+      benchmark.current.start();
+      setBench(true);
+    }
   }
   function expand() {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -794,6 +822,14 @@ function App() {
                   onClick={toggleRecording}
                 >
                   {rec ? <Square /> : <Circle size={18} />}
+                </button>
+                <button
+                  title={bench ? "Stop benchmark and export" : "Start benchmark"}
+                  className={bench ? "red" : ""}
+                  disabled={!active}
+                  onClick={toggleBenchmark}
+                >
+                  <Gauge />
                 </button>
                 <button
                   title="Export diagnostics"

@@ -3,7 +3,10 @@
   "productName": "CastFlow",
   "version": "0.3.0",
   "description": "CastFlow desktop receiver - free local screen mirroring",
-  "author": "CastFlow contributors",
+  "author": {
+    "name": "CastFlow contributors",
+    "email": "castflow@users.noreply.github.com"
+  },
   "homepage": "https://github.com/adefolarinadeduwon-cmd/castflow",
   "repository": {
     "type": "git",
