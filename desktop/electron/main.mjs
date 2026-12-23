@@ -1,0 +1,263 @@
+import { app, BrowserWindow, Menu, Tray, dialog, nativeImage, utilityProcess } from "electron";
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import https from "node:https";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const receiverDir = app.isPackaged
+  ? path.join(process.resourcesPath, "receiver")
+  : path.join(here, "receiver");
+const serverPath = path.join(receiverDir, "signaling", "server.mjs");
+const firewallScript = app.isPackaged
+  ? path.join(process.resourcesPath, "scripts", "firewall-app.ps1")
+  : path.join(here, "..", "..", "scripts", "firewall-app.ps1");
+
+let win = null;
+let tray = null;
+let serverProcess = null;
+let quitting = false;
+let port = "4173";
+let url = `https://127.0.0.1:${port}/`;
+
+// Multiple instances are allowed on purpose: each window is its own receiver
+// with its own code, which is how several devices are watched at once.
+// (No single-instance lock is requested.)
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.on("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      const value = typeof address === "object" && address ? address.port : 4173;
+      probe.close(() => resolve(value));
+    });
+  });
+}
+
+function startServer() {
+  // Always HTTPS on every interface: the local receiver and phone pairing run
+  // together, no menu, no mode choice.
+  serverProcess = utilityProcess.fork(serverPath, ["--https", "--mdns"], {
+    cwd: receiverDir,
+    serviceName: "CastFlow Receiver",
+    stdio: "pipe",
+    env: { ...process.env, PORT: port, HOST: process.env.CASTFLOW_HOST || "::" },
+  });
+  serverProcess.stdout?.on("data", (data) => process.stdout.write(String(data)));
+  serverProcess.stderr?.on("data", (data) => process.stderr.write(String(data)));
+}
+
+function waitForServer(timeoutMs = 25000) {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const req = https.get(url, { rejectUnauthorized: false }, (res) => {
+        res.resume();
+        resolve();
+      });
+      req.on("error", () => {
+        if (Date.now() - started > timeoutMs) {
+          reject(new Error(`The receiver did not start at ${url}`));
+        } else {
+          setTimeout(attempt, 300);
+        }
+      });
+      req.setTimeout(1500, () => req.destroy());
+    };
+    attempt();
+  });
+}
+
+const boundsFile = () => path.join(app.getPath("userData"), "window.json");
+
+function savedBounds() {
+  try {
+    const value = JSON.parse(fs.readFileSync(boundsFile(), "utf8"));
+    if (Number.isFinite(value.width) && Number.isFinite(value.height)) return value;
+  } catch {
+    /* first run */
+  }
+  return { width: 1280, height: 820 };
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    ...savedBounds(),
+    minWidth: 900,
+    minHeight: 620,
+    backgroundColor: "#0a0c0d",
+    title: "CastFlow",
+    autoHideMenuBar: false,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  win.loadURL(url);
+  win.on("close", () => {
+    try {
+      fs.mkdirSync(path.dirname(boundsFile()), { recursive: true });
+      fs.writeFileSync(boundsFile(), JSON.stringify(win.getBounds()));
+    } catch {
+      /* not critical */
+    }
+  });
+  win.on("closed", () => {
+    win = null;
+  });
+}
+
+function showGpuStatus() {
+  const features = app.getGPUFeatureStatus();
+  const detail =
+    Object.entries(features)
+      .map(([name, value]) => `${name}: ${value}`)
+      .join("\n") +
+    "\n\nHardware video decoding depends on the GPU and driver. CastFlow never disables GPU acceleration; enable browser hardware acceleration if the receiver reports software decoding.";
+  void dialog.showMessageBox({ title: "Hardware acceleration", message: "GPU acceleration status", detail });
+}
+
+function showWindow() {
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    return win.focus();
+  }
+  createWindow();
+}
+
+function allowPhoneCasting() {
+  if (process.platform !== "win32") {
+    return;
+  }
+  const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  const quote = (value) => "'" + String(value).replace(/'/g, "''") + "'";
+  const command =
+    "Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @(" +
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", firewallScript, "-Exe", exe]
+      .map(quote)
+      .join(",") +
+    ")";
+  execFile("powershell.exe", ["-NoProfile", "-Command", command], { windowsHide: true }, (error) => {
+    if (error) console.error("Firewall helper:", error.message);
+  });
+}
+
+function buildTray() {
+  try {
+    const icon = nativeImage
+      .createFromPath(path.join(here, "tray.png"))
+      .resize({ width: 16, height: 16 });
+    tray = new Tray(icon);
+    tray.setToolTip("CastFlow receiver");
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Open receiver", click: showWindow },
+        { label: "Allow phone casting (firewall)", click: allowPhoneCasting },
+        { type: "separator" },
+        {
+          label: "Quit CastFlow",
+          click: () => {
+            quitting = true;
+            app.quit();
+          },
+        },
+      ]),
+    );
+    tray.on("double-click", showWindow);
+  } catch {
+    // A tray icon can fail on minimal Linux desktops; the window still works.
+  }
+}
+
+function buildMenu() {
+  const template = [
+    {
+      label: "CastFlow",
+      submenu: [
+        { role: "about" },
+        {
+          label: "Open at login",
+          type: "checkbox",
+          checked: app.getLoginItemSettings().openAtLogin,
+          click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }),
+        },
+        { type: "separator" },
+        { role: "quit" },
+      ],
+    },
+    {
+      label: "View",
+      submenu: [
+        { label: "Fullscreen", accelerator: "F11", click: () => win?.setFullScreen(!win.isFullScreen()) },
+        {
+          label: "Always on top",
+          type: "checkbox",
+          accelerator: "Ctrl+T",
+          click: (item) => win?.setAlwaysOnTop(item.checked),
+        },
+        { type: "separator" },
+        { role: "reload" },
+        { role: "toggleDevTools" },
+        { role: "resetZoom" },
+        { role: "zoomIn" },
+        { role: "zoomOut" },
+      ],
+    },
+    {
+      label: "Help",
+      submenu: [
+        { label: "Allow phone casting (firewall)", click: allowPhoneCasting },
+        { label: "Hardware acceleration status", click: showGpuStatus },
+        { label: "Open logs folder", click: () => app.getPath("logs") },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// The receiver's certificate is self-signed; only trust it for this machine.
+app.on("certificate-error", (event, _contents, failedUrl, _error, _cert, callback) => {
+  try {
+    const host = new URL(failedUrl).hostname;
+    if (host === "127.0.0.1" || host === "localhost" || host === "::1") {
+      event.preventDefault();
+      return callback(true);
+    }
+  } catch {
+    /* fall through */
+  }
+  callback(false);
+});
+
+app.whenReady().then(async () => {
+  try {
+    port = String(await freePort());
+    url = `https://127.0.0.1:${port}/`;
+    startServer();
+    await waitForServer();
+    buildMenu();
+    buildTray();
+    createWindow();
+    app.on("activate", showWindow);
+  } catch (error) {
+    console.error(error);
+    app.quit();
+  }
+});
+
+// Closing the window keeps the receiver in the tray so it stays available.
+// On a desktop without a tray there would be no way back, so quit there.
+app.on("window-all-closed", () => {
+  if (quitting || !tray) app.quit();
+});
+app.on("before-quit", () => {
+  quitting = true;
+  try {
+    tray?.destroy();
+    serverProcess?.kill();
+  } catch {
+    /* already gone */
+  }
+});
