@@ -100,6 +100,12 @@ const handler = (req, res) => {
     }[f.split(".").pop()] || "application/octet-stream",
   );
   res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  );
   fs.createReadStream("dist/" + f).pipe(res);
 };
 const server = tls
