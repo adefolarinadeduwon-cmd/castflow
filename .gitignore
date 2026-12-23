@@ -10,3 +10,7 @@ build
 *.mobileprovision
 .env*
 local.properties
+
+desktop/electron/receiver/
+desktop/electron/node_modules/
+release-assets/
