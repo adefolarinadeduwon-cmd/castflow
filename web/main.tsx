@@ -15,6 +15,7 @@ import {
   VolumeX,
   Camera,
   Circle,
+  Download,
   Maximize,
   Minimize,
   Ratio,
@@ -98,6 +99,7 @@ function App() {
     [motion, generate] = state(false),
     [generated, rate] = state(0),
     [problem, warn] = state(""),
+    [stall, setStall] = state(0),
     [blackout, hide] = state(false);
   const [local, source] = state<{
     stream: string | MediaStream;
@@ -194,7 +196,11 @@ function App() {
   const session = useRef<ReturnType<typeof connect> | null>(null),
     video = useRef<HTMLVideoElement>(null),
     panel = useRef<HTMLDivElement>(null),
-    recorder = useRef<MediaRecorder | null>(null);
+    recorder = useRef<MediaRecorder | null>(null),
+    pausedRef = useRef(false);
+  useEffect(() => {
+    pausedRef.current = !!s.paused;
+  }, [s.paused]);
   const active = !!s.stream,
     stats = s.stats || {},
     ready = !!s.code || !!s.request || s.accepted;
@@ -260,6 +266,7 @@ function App() {
       v.play().catch(() => {});
     });
     let n = 0,
+      idle = 0,
       id: number,
       start = performance.now();
     let lastPresented = 0;
@@ -275,6 +282,16 @@ function App() {
       () => {
         const now = performance.now();
         if (id !== undefined) frames((n * 1000) / (now - start));
+        // Black-screen / freeze detection: only for direct WebRTC, only while
+        // really playing and visible. Counts presented frames, never guesses.
+        if (!s.bridge && !s.local && !pausedRef.current && !document.hidden) {
+          if (n === 0 && v.readyState >= 2) idle += lowMemory ? 2 : 1;
+          else idle = 0;
+          setStall(idle >= 4 ? idle : 0);
+        } else if (idle) {
+          idle = 0;
+          setStall(0);
+        }
         if (
           s.bridge &&
           v.buffered.length &&
@@ -311,25 +328,52 @@ function App() {
     c.getContext("2d")!.drawImage(v, 0, 0);
     c.toBlob((b) => b && download(b, "png"));
   }
+  function bestRecordingType(): [string, string] | null {
+    if (typeof MediaRecorder === "undefined") return null;
+    const candidates: Array<[string, string]> = [
+      ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', "mp4"],
+      ['video/x-matroska;codecs="avc1.42E01E,opus"', "mkv"],
+      ['video/webm;codecs="vp9,opus"', "webm"],
+      ['video/webm;codecs="vp8,opus"', "webm"],
+      ["video/webm", "webm"],
+    ];
+    for (const entry of candidates)
+      if (MediaRecorder.isTypeSupported(entry[0])) return entry;
+    return null;
+  }
   function toggleRecording() {
     if (rec) {
       recorder.current?.stop();
       return;
     }
     try {
-      const r = new MediaRecorder(
-          typeof s.stream === "string"
-            ? (video.current as any).captureStream()
-            : s.stream,
+      const format = bestRecordingType();
+      const source =
+        typeof s.stream === "string"
+          ? (video.current as any).captureStream()
+          : s.stream;
+      const r = new MediaRecorder(source, {
+        ...(format ? { mimeType: format[0] } : {}),
+        videoBitsPerSecond: Math.min(
+          50e6,
+          Math.round(plan(profile).mbps * 1e6),
         ),
-        chunks: Blob[] = [];
+      });
+      const chunks: Blob[] = [];
       recorder.current = r;
-      r.ondataavailable = (e) => chunks.push(e.data);
+      r.ondataavailable = (e) => {
+        if (e.data.size) chunks.push(e.data);
+      };
       r.onstop = () => {
         record(false);
+        const type = r.mimeType || format?.[0] || "video/webm";
         download(
-          new Blob(chunks, { type: r.mimeType }),
-          r.mimeType.includes("mp4") ? "mp4" : "webm",
+          new Blob(chunks, { type }),
+          type.includes("mp4")
+            ? "mp4"
+            : type.includes("matroska")
+              ? "mkv"
+              : "webm",
         );
       };
       r.start(1000);
@@ -337,6 +381,58 @@ function App() {
     } catch {
       open("Recording unavailable");
     }
+  }
+  async function exportDiagnostics() {
+    let network: any = null;
+    try {
+      const raw = await (
+        await fetch("/network.json", { cache: "no-store" })
+      ).json();
+      network = {
+        ...raw,
+        gateway: raw.gateway ? "redacted" : undefined,
+        rows: (raw.rows || []).map((r: any) => ({
+          ...r,
+          ip: r.ip ? "redacted" : undefined,
+        })),
+      };
+    } catch {
+      /* running without the local server */
+    }
+    const report = {
+      app: "CastFlow receiver",
+      generatedAt: new Date().toISOString(),
+      environment: {
+        userAgent: navigator.userAgent,
+        platform: navigator.platform,
+        language: navigator.language,
+        hardwareConcurrency: navigator.hardwareConcurrency,
+        deviceMemory: (navigator as any).deviceMemory,
+        secureContext: window.isSecureContext,
+        lowMemory,
+      },
+      session: {
+        profile,
+        connection: s.local
+          ? "local preview"
+          : s.bridge
+            ? "local server mode"
+            : "direct WebRTC",
+        paused: !!s.paused,
+        live: !!s.live,
+        stallSeconds: stall,
+        rotation,
+        fill,
+        volume: vol,
+        trustedDevices: (s.trusted || []).map((d: any) => d.name),
+      },
+      stats: s.stats || {},
+      network,
+    };
+    download(
+      new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }),
+      "json",
+    );
   }
   function expand() {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -592,6 +688,32 @@ function App() {
                     {clean ? "" : "Restore picture and sound"}
                   </button>
                 )}
+                {stall > 0 && active && !s.paused && (
+                  <div className="stall">
+                    <h2>No video frames arriving</h2>
+                    <p>Nothing new has been presented for {stall}s.</p>
+                    <ul>
+                      <li>
+                        Protected content (banking apps, DRM video) stays black
+                        on purpose - CastFlow cannot bypass it.
+                      </li>
+                      <li>If sharing stopped on the phone, start it again.</li>
+                      <li>
+                        If the network blocks direct WebRTC, reconnect and
+                        enable local server mode.
+                      </li>
+                    </ul>
+                    <div className="row">
+                      <button className="primary" onClick={reset}>
+                        Reconnect
+                      </button>
+                      <button onClick={exportDiagnostics}>
+                        Export diagnostics
+                      </button>
+                      <button onClick={() => setStall(0)}>Dismiss</button>
+                    </div>
+                  </div>
+                )}
                 <div className="badge row">
                   <i className={s.live ? "" : "offline"} />
                   {s.recovering
@@ -670,6 +792,12 @@ function App() {
                   onClick={toggleRecording}
                 >
                   {rec ? <Square /> : <Circle size={18} />}
+                </button>
+                <button
+                  title="Export diagnostics"
+                  onClick={exportDiagnostics}
+                >
+                  <Download size={18} />
                 </button>
                 <b className="divider" />
                 <button

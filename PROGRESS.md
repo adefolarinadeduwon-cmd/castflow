@@ -71,7 +71,7 @@ The V4.0 brief (hybrid capture, audio matrix, virtual capture card, CloudCast, S
 | Workstream | Status | What exists / why not |
 | --- | --- | --- |
 | Hybrid Capture Engine (5 engines) | Partial | DirectCast and AirCast run through WebRTC/browser capture; the virtual-capture output exists as a clean OBS-friendly window; CloudCast and Hardware Capture Bridge are not implemented. |
-| Competitor problem database | Not started | Needs sourced research (real reviews/issues). Never invent quotes; record application, URL, date and category per entry. |
+| Competitor problem database | Seeded | `COMPETITOR_ISSUES.md` has 10 sourced, confirmed limitations from official docs/READMEs plus a research queue for the commercial apps. User reports still need real URLs. |
 | DirectCast USB engine | Partial | USB tethering / ADB-forwarding paths are documented; no Android device or SDK on this machine to build a discovery wizard or verify drivers. |
 | AirCast wireless engine | Done (local) | LAN, QR/manual IP, hotspot/USB tether detection, mDNS in phone mode, self-signed HTTPS with fingerprint, adaptive profiles. IPv6 LAN partially covered. |
 | Virtual capture card | Partial | Clean window output for OBS/Streamlabs/TikTok Studio works. A native OBS source plugin or virtual-camera driver is not implemented: it needs the C++ OBS SDK and a signed Windows driver. |
@@ -84,9 +84,9 @@ The V4.0 brief (hybrid capture, audio matrix, virtual capture card, CloudCast, S
 | 8K / 240 FPS | Experimental UI only | Settings exist but must stay gated until a real-device benchmark confirms the exact combination. No capable hardware here. |
 | Vision AI enhancement | Not implemented | The optional interpolation shader is off by default and must never count as captured frames. Upscaling/enhancement not built. |
 | AutoRecover | Done | Ticket, restore, recovering and replay-rejection flow covered by tests. |
-| Black-screen detection | Not implemented | Next candidate: diagnose protected content, permission loss, decoder failure and show a fallback. |
-| Connection Repair Center | Partial | Network dialog, firewall helper and docs. Full diagnostic suite and report export are pending. |
-| Recording Studio | Partial | WebM recording, pause/resume of recording where the browser supports it, screenshots. MP4/MKV, replay buffer and crash recovery are pending. |
+| Black-screen detection | Done (receiver) | Counts real presented frames; after 4 s of no new frames shows likely causes (protected content, revoked capture, codec/decoder, network), reconnect and diagnostics export. Does not bypass DRM. |
+| Connection Repair Center | Partial | Network dialog, firewall helper, docs, and a one-click diagnostics report export (environment, session, stats, network with IPs redacted). Encoder/decoder/audio self-tests pending. |
+| Recording Studio | Partial | Format negotiation MP4 → MKV → WebM (whichever the browser supports), bitrate from the active profile, screenshots. Replay buffer and crash recovery are pending. |
 | OBS / streaming integration | Partial | Window capture with clean output. Native OBS source and virtual camera are pending as above. |
 | Hardware capture bridge | Not implemented | Requires UVC capture hardware to implement and verify. |
 | Lite mode | Done | Low-memory detection and reduced UI/processing. |

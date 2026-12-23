@@ -902,3 +902,9 @@ video {
 .trustedBadge { color: var(--mint); font-weight: 600; }
 .trustedList { list-style: none; display: grid; gap: 8px; margin: 0 0 12px; padding: 0; }
 .trustedList li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+
+.stall { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; gap: 10px; padding: 24px; background: rgba(8,12,14,.94); text-align: center; }
+.stall h2, .stall p { margin: 0; }
+.stall p { color: var(--muted); }
+.stall ul { max-width: 560px; margin: 0 auto; text-align: left; color: var(--muted); display: grid; gap: 6px; }
+.stall .row { justify-content: center; flex-wrap: wrap; gap: 8px; }
