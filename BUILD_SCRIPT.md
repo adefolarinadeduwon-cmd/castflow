@@ -93,6 +93,16 @@ Reviewed from their official repositories/docs on 2026-12-23. **Copying code fro
 - **MDN getDisplayMedia**: secure context, transient user activation, permission cannot persist, options (`systemAudio`, `surfaceSwitching`, `selfBrowserSurface`, `preferCurrentTab`, `monitorTypeSurfaces`). Browser sending on plain-HTTP LAN is therefore blocked - offer HTTPS/WSS or native senders instead.
 - **Apple**: `ScreenCaptureKit` is the macOS screen-capture API; on iOS whole-device broadcast capture goes through `ReplayKit` (`RPBroadcastSampleHandler`). Verify exact API availability against the Xcode SDK on a Mac; do not guess.
 
+### 3.6 OS-native casting protocols (for casting without a mobile app)
+
+Verified against official docs/repos on 2026-12-23:
+
+- **Miracast / Wi-Fi Display** is what many Android phones call "Cast Screen", "Smart View" or "Wireless display", and what Windows calls "Projecting to this PC". Microsoft exposes a real receiver API: `Windows.Media.Miracast.MiracastReceiver` (Windows 10 1903+, **requires Wi-Fi Direct**). Open-source sink/source reference: **MiracleCast** (LGPL-2.1/GPL-2.0; Linux; wpa_supplicant P2P + GStreamer).
+- **AirPlay** is what iPhone "Screen Mirroring" uses. **UxPlay** (GPL-3.0) is an AirPlay mirror server for Linux/macOS/Windows and proves interoperability is possible; treat it as an external GPL component, never copy or bundle it into CastFlow. macOS itself ships an AirPlay Receiver.
+- **Google Cast** (Chromecast) uses mDNS `_googlecast._tcp` plus Cast V2/streaming. There is no official open receiver SDK for screen mirroring: treat it as experimental reverse engineering with a legal review.
+- **Wi-Fi Direct vs phone hotspot**: Miracast usually needs Wi-Fi Direct and can conflict with a phone hotspot because many phones have one Wi-Fi radio. Detect and explain; never promise both at once.
+- These built-in protocols are **compatibility bridges**, not CastFlow's own transport. The guaranteed path stays the CastFlow sender/browser sender.
+
 ---
 
 ## 4. Feature system and modes (the heart of the product)
@@ -171,6 +181,75 @@ Implementation rule: `ModeEngine` computes a `ModePlan { profile, jitterMs, stat
 - **Auto-reconnect with backoff** and an explicit "resume where it left off" state machine.
 - **Session recording metadata** (JSON sidecar with device, codec, resolution, fps, drops).
 - **Multi-language UI** (start with EN, structure for i18n).
+
+### 4.5 No-app casting, OS-native bridges and direct link
+
+Goal: casting should work with **no mobile app installed** wherever the platform allows it, and the fastest network path (the phone's own hotspot) should be first-class.
+
+#### 4.5.1 Three tiers (all shown in the UI, each with its support level)
+
+| Tier | What the phone needs | Support level | Reality |
+| --- | --- | --- | --- |
+| **A - CastFlow sender** | Android/iOS app | **Supported** | Full control, stats, modes, audio, reconnect. |
+| **B - Browser sender** | Any modern phone browser over HTTPS | **Supported where `getDisplayMedia` exists** | No install. Android Chrome can capture the screen. **iOS Safari does not expose whole-screen `getDisplayMedia`** - use the app or AirPlay. |
+| **C - OS-native cast** | Phone's built-in Cast/AirPlay/Miracast | **Experimental bridge** | Depends on OS, adapter and protocol compatibility. Never promised. |
+
+Browser sending requires a secure context: serve the receiver over **HTTPS/WSS** (self-signed accepted by the user, or a real certificate) so a phone browser can capture. Receiving works over plain HTTP.
+
+#### 4.5.2 OS-native cast matrix
+
+| Phone built-in | Protocol | Windows receiver | macOS | Linux |
+| --- | --- | --- | --- | --- |
+| Android "Cast Screen" / "Smart View" | Miracast | Windows "Projecting to this PC" (needs Wi-Fi Direct adapter + Wireless Display feature), then CastFlow captures that window; native `MiracastReceiver` prototype later | n/a | External MiracleCast (LGPL) → capture its window/pipeline |
+| Android Cast (Chromecast icon) | Google Cast | Experimental Cast receiver (legal review) or external bridge | same | same |
+| iPhone "Screen Mirroring" | AirPlay | External UxPlay (GPL, user-installed) → capture its window; do not bundle | macOS built-in AirPlay Receiver → ScreenCaptureKit capture | External UxPlay |
+| Phone browser | HTTPS web sender | **Supported** | **Supported** | **Supported** |
+
+Implementation order:
+1. **HTTPS/WSS mode** (`--https`, auto-generated self-signed cert in the data dir, or `--cert/--key`): QR switches to `https://`; document trusting the certificate once on the phone; keep HTTP for receivers that only watch.
+2. **Interface picker + QR correctness**: enumerate interfaces (Wi-Fi, Ethernet, hotspot, USB tether, VPN, loopback), let the user pick which one the QR advertises, remember per SSID where readable. **Never put 127.0.0.1 or a VPN IP in a QR.**
+3. **Windows OS-cast capture bridge**: use Electron `desktopCapturer` to list window sources; let the user pick the "Connect"/"Projecting to this PC"/AirPlay window and route it into the CastFlow preview/recording. No protocol reimplementation, no DRM bypass; the window must stay visible.
+4. **Native `MiracastReceiver` prototype** (Windows 10 1903+, packaged app with Wi-Fi Direct): only if the API is usable from a packaged desktop app; otherwise document the built-in receiver + capture path as the supported solution.
+5. **macOS AirPlay capture**: capture the built-in AirPlay Receiver display via ScreenCaptureKit with the user's screen-recording permission.
+6. **External bridges**: document UxPlay (AirPlay, GPL) and MiracleCast (Miracast, LGPL) as user-installed optional tools; CastFlow never bundles GPL code. Chromecast support is P2 with a legal review.
+
+Honest labels: "Android built-in cast (Miracast) - experimental, needs Wi-Fi Direct"; "iPhone mirroring - via AirPlay bridge"; "No app needed: open this URL on your phone".
+
+#### 4.5.3 Direct link: phone hotspot or USB tethering
+
+Why it is faster: when the PC joins the **phone's own hotspot**, traffic goes phone → PC in one Wi-Fi hop, with no router, no AP/client isolation and no internet dependency. USB tethering is the same idea over a cable without ADB.
+
+- **Detection (heuristics, always overridable, never assumed)**: iPhone hotspot commonly `172.20.10.0/28`; Android tethering commonly `192.168.42.x` (USB) or `192.168.43.x` (Wi-Fi); adapter names like `Remote NDIS`, `RNDIS`, `Apple Mobile Device Ethernet`, `Ethernet`. Show gateway, interface name, IP and type; let the user mark an interface "Direct link".
+- **UI**: network card in Settings and on the pairing panel; "Direct link" badge; "Use for QR" action; QR regenerates when the network changes.
+- **Tuning**: a single-hop path can justify higher bitrate and a smaller jitter buffer in Gaming/Performance modes - but still measure and show real values.
+- **Risks to show**: phone battery/heat, hotspot power-save, some phones isolate hotspot clients (probe with a UDP exchange and warn), and Miracast usually cannot run simultaneously with the hotspot on a single-radio phone. Cellular data is not used for LAN traffic, but the phone may still meter hotspot traffic - say so.
+- **USB tethering** is not "USB debugging": no ADB, no trust prompt, works on iPhone (Personal Hotspot via USB) and Android where the carrier/OS allows it.
+
+#### 4.5.4 Feature priorities for this section
+- **P0**: HTTPS/WSS mode; interface picker + correct QR host; firewall helper; direct-link detection UI; browser sender page; honest support labels.
+- **P1**: Windows OS-cast window capture bridge; macOS AirPlay capture; mDNS/Bonjour `_castflow._tcp`; wake lock; multi-interface QR; remembered network per SSID.
+- **P2**: native `MiracastReceiver`; Cast receiver; bundled cert management; AirPlay capture on Windows via external bridge.
+
+### 4.6 Real-world failure points to fix (checklist)
+
+1. **Windows Firewall** blocks 47800/47801 → first-run prompt, `scripts/firewall.ps1`, documented `netsh advfirewall` rules.
+2. **QR encodes 127.0.0.1 or a VPN IP** → advertise only a reachable LAN/hotspot IP, with a picker.
+3. **Router AP/client isolation** → explain the symptom ("phone can't reach PC") and suggest the phone hotspot or USB tethering.
+4. **Mixed content** → HTTPS page must use WSS; self-signed certs must be trusted on the phone or the WS silently fails.
+5. **Autoplay policy** → start muted with a "tap to unmute" affordance.
+6. **Codec mismatch** (Safari without VP9, Firefox without H.264) → capability ladder + show the negotiated codec.
+7. **Hotspot IP changes** → re-scan interfaces on network change, regenerate QR, reconnect with backoff.
+8. **PC display sleep while receiving** → Wake Lock API in the browser, `powerSaveBlocker` in Electron.
+9. **IPv6-only networks** → dual-stack listen, bracketed IPv6 URL in the UI.
+10. **"Projecting to this PC" missing** → install the "Wireless Display" optional feature; Wi-Fi Direct adapter required; Ethernet-only PCs cannot Miracast.
+11. **iOS local-network permission** → `NSLocalNetworkUsageDescription` + Bonjour services in Info.plist, or discovery fails silently.
+12. **Android 13+ notification permission** for the casting foreground service.
+13. **System audio limits** → `getDisplayMedia` audio is platform-dependent; document per OS.
+14. **H.264 profile mismatch** → fall back to baseline and renegotiate.
+15. **Clock drift** → use monotonic/RTP timestamps for latency, never wall-clock subtraction.
+16. **Reconnect storm** → exponential backoff with jitter and a visible "reconnecting in Ns".
+17. **Multiple NICs** → bind to all, advertise one, show which one is in the QR.
+18. **Stale service worker** → version the PWA cache and offer "update available".
 
 ---
 
@@ -328,6 +407,17 @@ Do the phases in order. Each gate is a stop: report, then continue.
 - Write the top-level `README.md` (install, run, free-forever statement, store fees/notarization costs, self-host relay note), `docs/RELEASE.md`, compatibility table, license notices.
 - **Gate:** a fresh clone can run `npm install && npm test && npm run build` and the desktop app starts. List every artifact produced and every artifact blocked by missing credentials.
 
+### Phase 11 - No-app casting, OS bridges and direct link
+- Implement HTTPS/WSS mode (`--https` with a generated self-signed certificate, or `--cert/--key`), QR scheme switching and phone certificate-trust instructions.
+- Implement the interface picker, advertise-host selection, QR regeneration on network change, and the direct-link detector for phone hotspot / USB tethering (iPhone `172.20.10.0/28`, Android tether ranges, `Remote NDIS`-style adapters) with a manual override.
+- Add `scripts/firewall.ps1` + docs for Windows Firewall ports 47800/47801.
+- Desktop: OS-cast capture bridge using `desktopCapturer` (capture the built-in "Projecting to this PC"/Connect/AirPlay window into CastFlow); content protection for the pairing UI; wake lock while receiving.
+- macOS: capture the built-in AirPlay Receiver display with ScreenCaptureKit (permission flow documented).
+- Docs: external AirPlay/Miracast bridges (UxPlay GPL, MiracleCast LGPL) as user-installed options only; never bundle GPL code. Add a legal-review note for Chromecast.
+- Compatibility matrix rows for every OS-cast path and for direct link; a clear "Experimental" label where protocol compatibility is involved.
+- Tests: unit tests for interface selection and QR host correctness (must never be localhost/VPN); manual Windows OS-cast test if a Wi-Fi Direct adapter is available.
+- **Gate:** on Windows with a Wi-Fi Direct-capable adapter and an Android phone, the phone's built-in Cast Screen is visible through "Projecting to this PC" and CastFlow captures it into the preview. If the adapter lacks Wi-Fi Direct, document it and show the fallback (phone hotspot + browser sender or app). Never claim universal built-in-cast support.
+
 ---
 
 ## 9. Performance measurement protocol
@@ -403,6 +493,13 @@ npm run dev                 # once scripts/dev.mjs exists
 npm run desktop             # once desktop/main.js exists
 npm run dist:desktop        # installer
 
+# HTTPS receiver (phone browser sending needs a secure context)
+npm run start -w signaling -- --https
+# Windows firewall (run once as admin, once scripts/firewall.ps1 exists)
+powershell -ExecutionPolicy Bypass -File scripts/firewall.ps1
+# check which interface/IP the QR should advertise
+ipconfig
+
 # android (on a dev machine with SDK 35 + JDK 17)
 cd android; ./gradlew assembleDebug
 
@@ -432,13 +529,15 @@ Verdict:                PASS | FAIL | CONDITIONAL  (reason)
 ## 16. Appendix B - Compatibility matrix template
 
 ```
-Platform            Sender        Receiver      USB            Wireless     Notes
-Android 10+         supported     web/desktop   via ADB/tether  supported    audio internal 10+
-iPhone/iPad         ReplayKit     web/desktop   documented only supported    broadcast extension
-Windows             browser/own   desktop/web   n/a            supported
-macOS               browser/own   desktop/web   n/a            supported
-Linux               browser/own   desktop/web   n/a            supported
+Platform              Sender            Receiver       USB                 Wireless      OS-cast (no app)                  Direct link
+Android 10+           app / browser     web/desktop    ADB forward/tether  supported     Miracast via Windows/AirPlay-n/a   hotspot + USB tether
+iPhone/iPad           ReplayKit / -     web/desktop    USB tether (IP)     supported     AirPlay bridge (macOS best)        hotspot + USB tether
+Windows               browser / own app desktop/web    n/a                 supported     n/a (it is the receiver)           n/a
+macOS                 browser / own app desktop/web    n/a                 supported     AirPlay Receiver capture          n/a
+Linux                 browser / own app desktop/web    n/a                 supported     MiracleCast/UxPlay external       n/a
 ```
+
+Support levels: Supported | Experimental | Requires hardware | Unsupported. Every row needs the reason and the date it was verified.
 
 ---
 
