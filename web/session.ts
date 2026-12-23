@@ -1,0 +1,370 @@
+import { peer, describe } from "./media";
+import { plan, adapt } from "./plans";
+export function connect(
+  sender: boolean,
+  code: string,
+  update: (x: any) => void,
+) {
+  let automatic = false,
+    level = 0,
+    stable = 0,
+    busy = false,
+    lastReport = -1;
+  let mode = plan("Auto");
+  let socket: WebSocket,
+    token = "",
+    deadline = 0,
+    retry = 0,
+    restarts = 0;
+  function dial() {
+    if (ended) return;
+    socket = new WebSocket(location.origin.replace(/^http/, "ws"));
+    socket.binaryType = "arraybuffer";
+    socket.onmessage = message;
+    socket.onclose = (e) => {
+      if (ended) return;
+      if (e.code !== 1006 || !token) return stop("Connection closed");
+      if (!deadline) deadline = Date.now() + 20000;
+      if (Date.now() > deadline) return stop("Connection lost");
+      const delay =
+        Math.min(4000, 400 * 2 ** retry++) * (0.8 + Math.random() * 0.4);
+      update({ recovering: true, retrySeconds: Math.ceil(delay / 1000) });
+      setTimeout(dial, delay);
+    };
+    socket.onopen = () =>
+      send(
+        token
+          ? { type: "restore", token }
+          : sender
+            ? {
+                type: "join",
+                browser: true,
+                code,
+                name: "Browser • " + navigator.platform,
+              }
+            : { type: "register", browser: true },
+      );
+  }
+  let pc: RTCPeerConnection,
+    stream: MediaStream,
+    ended = false,
+    timer: number,
+    previous: any;
+  let recorder: MediaRecorder,
+    source: MediaSource,
+    sourceUrl: string,
+    buffer: SourceBuffer;
+  const queue: ArrayBuffer[] = [];
+  function pump() {
+    if (!buffer || buffer.updating || !queue.length) return;
+    if (
+      buffer.buffered.length &&
+      buffer.buffered.end(0) - buffer.buffered.start(0) > 40
+    )
+      buffer.remove(0, buffer.buffered.end(0) - 20);
+    else buffer.appendBuffer(queue.shift()!);
+  }
+  const send = (data: any) => {
+    if (data.type === "accept") mode = plan(data.profile);
+    if (socket.readyState === 1) socket.send(JSON.stringify(data));
+  };
+  function stop(reason = "Session ended") {
+    if (ended) return;
+    ended = true;
+    if (recorder?.state === "recording") recorder.stop();
+    if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+    clearInterval(timer);
+    stream?.getTracks().forEach((t) => t.stop());
+    pc?.close();
+    socket.close(1000);
+    update({ ended: true, reason });
+  }
+  async function message(e: MessageEvent) {
+    try {
+      if (e.data instanceof ArrayBuffer) {
+        if (queue.length > 32) return stop("Network too slow");
+        queue.push(e.data);
+        pump();
+        return;
+      }
+      const m = JSON.parse(e.data);
+      switch (m.type) {
+        case "ticket":
+          token = m.token;
+          return;
+        case "recovering":
+          update({ recovering: true });
+          return;
+        case "restored":
+          deadline = retry = 0;
+          update({ recovering: false });
+          if (sender && recorder) {
+            recorder.ondataavailable = null;
+            recorder.stop();
+            startBridge();
+          } else if (sender && pc) await restartIce();
+          return;
+        case "invalid":
+          return stop("Code expired or too many attempts");
+        case "code":
+          return update({ code: m.code, url: m.url || location.origin });
+        case "request":
+          return update({ request: m.name, code: "" });
+        case "accept":
+          return update({ approved: true, profile: m.profile });
+        case "pause":
+        case "resume":
+          return update({ paused: m.type === "pause" });
+        case "stats":
+          return update({ remote: m.rates });
+        case "bridge":
+          if (sourceUrl) URL.revokeObjectURL(sourceUrl);
+          queue.length = 0;
+          buffer = undefined as any;
+          source = new MediaSource();
+          sourceUrl = URL.createObjectURL(source);
+          source.onsourceopen = () => {
+            try {
+              buffer = source.addSourceBuffer(
+                m.audio
+                  ? 'video/webm; codecs="vp8,opus"'
+                  : 'video/webm; codecs="vp8"',
+              );
+              buffer.onupdateend = pump;
+              buffer.onerror = () => stop("Playback error");
+              pump();
+            } catch {
+              stop("WebM playback unavailable");
+            }
+          };
+          update({ stream: sourceUrl, live: true, bridge: true });
+          break;
+        case "offer":
+          if (!pc) init();
+          await pc.setRemoteDescription({ type: "offer", sdp: m.sdp });
+          send(await describe(pc));
+          break;
+        case "answer":
+          await pc.setRemoteDescription({ type: "answer", sdp: m.sdp });
+      }
+    } catch {
+      stop("Negotiation failed. Try another browser or network.");
+    }
+  }
+  async function restartIce() {
+    if (
+      ended ||
+      !sender ||
+      socket.readyState !== 1 ||
+      pc.signalingState !== "stable"
+    )
+      return;
+    if (restarts++ >= 3) return stop("Connection lost");
+    try {
+      pc.restartIce();
+      send(await describe(pc));
+    } catch {
+      stop("Reconnect failed");
+    }
+  }
+  function init() {
+    pc = peer(stream);
+    pc.ontrack = (e) => {
+      try {
+        if ("jitterBufferTarget" in e.receiver)
+          e.receiver.jitterBufferTarget = mode.jitter;
+      } catch {
+        /* browser manages the buffer */
+      }
+      if (e.track.kind === "video")
+        update({ stream: e.streams[0] || new MediaStream([e.track]) });
+    };
+    pc.onconnectionstatechange = () => {
+      if (
+        pc.connectionState === "failed" ||
+        pc.connectionState === "disconnected"
+      ) {
+        update({ recovering: true });
+        setTimeout(() => {
+          if (
+            pc.connectionState === "failed" ||
+            pc.connectionState === "disconnected"
+          )
+            restartIce();
+        }, 1800);
+        setTimeout(() => {
+          if (
+            pc.connectionState === "failed" ||
+            pc.connectionState === "disconnected"
+          )
+            stop("Connection lost");
+        }, 30000);
+      }
+      if (pc.connectionState === "connected") {
+        restarts = 0;
+        update({ live: true, recovering: false });
+      }
+      if (pc.connectionState === "disconnected") update({ live: false });
+    };
+    timer = window.setInterval(async () => {
+      const stats = await pc.getStats();
+      stats.forEach((r) => {
+        if (
+          r.kind !== "video" ||
+          r.type !== (sender ? "outbound-rtp" : "inbound-rtp")
+        )
+          return;
+        const dt = previous ? (r.timestamp - previous.timestamp) / 1000 : 0;
+        const delta = (k: string) =>
+          dt && typeof previous[k] === "number"
+            ? (r[k] - previous[k]) / dt
+            : undefined;
+        if (sender && automatic && !busy) {
+          const feedback = stats.get(r.remoteId);
+          if (
+            feedback &&
+            Number.isFinite(feedback.fractionLost) &&
+            Number.isFinite(feedback.jitter) &&
+            feedback.timestamp !== lastReport
+          ) {
+            lastReport = feedback.timestamp;
+            const next = adapt(
+              level,
+              stable,
+              feedback.fractionLost,
+              feedback.jitter,
+            );
+            stable = next.stable;
+            const tx = pc.getSenders().find((t) => t.track?.kind === "video");
+            if (tx && next.level !== level) {
+              const params = tx.getParameters();
+              if (params.encodings.length) {
+                params.encodings[0].maxBitrate = [8e6, 4e6, 2e6][next.level];
+                params.encodings[0].scaleResolutionDownBy = [1, 1.5, 2][
+                  next.level
+                ];
+                busy = true;
+                tx.setParameters(params)
+                  .then(() => {
+                    level = next.level;
+                  })
+                  .catch(() => {})
+                  .finally(() => {
+                    busy = false;
+                  });
+              }
+            }
+          }
+        }
+        if (sender)
+          send({
+            type: "stats",
+            rates: [
+              stats.get(r.mediaSourceId)?.framesPerSecond,
+              delta("framesEncoded"),
+            ],
+          });
+        else
+          update({
+            stats: {
+              ...r,
+              rtt: stats.get(stats.get(r.transportId)?.selectedCandidatePairId)
+                ?.currentRoundTripTime,
+              rate: delta("framesDecoded"),
+              received: delta("framesReceived"),
+              mbps: ((delta("bytesReceived") ?? 0) * 8) / 1e6,
+              codec: stats.get(r.codecId)?.mimeType,
+              decoder: r.decoderImplementation,
+              efficient: r.powerEfficientDecoder,
+            },
+          });
+        previous = r;
+      });
+    }, 1000 / mode.hz);
+  }
+  let bridgeRate = 4500000;
+  function startBridge() {
+    const audio = !!stream.getAudioTracks().length;
+    recorder = new MediaRecorder(stream, {
+      mimeType: audio ? "video/webm;codecs=vp8,opus" : "video/webm;codecs=vp8",
+      videoBitsPerSecond: bridgeRate,
+    });
+    send({ type: "bridge", audio });
+    recorder.ondataavailable = (e) => {
+      if (!ended && socket.readyState === 1 && e.data.size) {
+        if (socket.bufferedAmount > 8388608) return stop("Network too slow");
+        socket.send(e.data);
+      }
+    };
+    recorder.start(100);
+    update({ live: true, bridge: true });
+  }
+  async function share(profile: string) {
+    try {
+      automatic = profile === "Auto";
+      mode = plan(profile);
+      const { width, height, fps: frameRate } = mode;
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: {
+          width: { ideal: width, max: width },
+          height: { ideal: height, max: height },
+          frameRate: { ideal: frameRate, max: frameRate },
+        },
+        audio: true,
+      });
+      if (ended) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream.getVideoTracks()[0].onended = () => stop();
+      const useBridge =
+        document.querySelector<HTMLInputElement>("#bridge")?.checked;
+      const track = stream.getVideoTracks()[0];
+      track.contentHint = mode.hint;
+      const settings = track.getSettings();
+      update({ stream, settings });
+      if (useBridge) {
+        bridgeRate = mode.mbps * 1e6;
+        startBridge();
+      } else {
+        init();
+        const tx = pc.getSenders().find((t) => t.track?.kind === "video");
+        if (tx)
+          try {
+            const parameters = tx.getParameters();
+            if (parameters.encodings.length) {
+              parameters.encodings[0].maxBitrate = mode.mbps * 1e6;
+              parameters.degradationPreference =
+                mode.hint === "text"
+                  ? "maintain-resolution"
+                  : profile === "Auto"
+                    ? "balanced"
+                    : "maintain-framerate";
+              await tx.setParameters(parameters);
+            }
+          } catch {
+            /* platform congestion control */
+          }
+        const offer = await describe(pc);
+        if (!offer?.sdp.includes("a=candidate:"))
+          return stop(
+            "No direct route. Pair again and select local server mode.",
+          );
+        send(offer);
+      }
+    } catch {
+      stop("Screen capture canceled or unavailable");
+    }
+  }
+  dial();
+  return {
+    stop,
+    share,
+    send,
+    pause: (paused: boolean) => {
+      stream.getTracks().forEach((t) => (t.enabled = !paused));
+      send({ type: paused ? "pause" : "resume" });
+      update({ paused });
+    },
+  };
+}

@@ -1,3 +1,5 @@
+[Free downloads](https://castflow-receiver.goofyfirefly4.chatgpt.site/) · [GitHub and build guide](GITHUB.md)
+
 # CastFlow 0.3 · Free desktop receiver
 
 Extract the entire archive. Install Node.js 24 and Chrome (Chromium on Linux). Keep the terminal open while casting. Stop with Ctrl+C.

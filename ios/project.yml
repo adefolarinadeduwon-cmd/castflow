@@ -1,0 +1,53 @@
+name: CastFlow
+options:
+  deploymentTarget:
+    iOS: '16.0'
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC.git
+    exactVersion: 159.0.0
+settings:
+  SWIFT_VERSION: '5.0'
+  MARKETING_VERSION: '0.1'
+  CURRENT_PROJECT_VERSION: '1'
+targets:
+  CastFlow:
+    platform: iOS
+    type: application
+    sources: [App]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.castflow.sender
+    dependencies:
+      - target: Broadcast
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.castflow.sender]
+    info:
+      path: App/Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: Connect to your CastFlow receiver.
+        NSBonjourServices: ["_castflow._tcp"]
+  Broadcast:
+    platform: iOS
+    type: app-extension
+    sources: [Broadcast]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.castflow.sender.Broadcast
+    dependencies:
+      - package: WebRTC
+    entitlements:
+      path: Broadcast/Broadcast.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.castflow.sender]
+    info:
+      path: Broadcast/Info.plist
+      properties:
+        NSLocalNetworkUsageDescription: Send screen video to your approved receiver.
+        NSBonjourServices: ["_castflow._tcp"]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          NSExtensionAttributes:
+            RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
