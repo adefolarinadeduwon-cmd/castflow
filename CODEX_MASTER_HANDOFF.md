@@ -23,16 +23,16 @@ Free, local-first screen mirroring / gaming capture / streaming studio for Andro
 | --- | --- |
 | Repo | `C:\Users\DELL\Downloads\castflow` (`git main`) |
 | GitHub | https://github.com/adefolarinadeduwon-cmd/castflow (public, MIT) |
-| Releases | https://github.com/adefolarinadeduwon-cmd/castflow/releases (latest will be **v0.3.5** once the in-flight publish finishes; v0.3.4 is verified and installed) |
+| Releases | https://github.com/adefolarinadeduwon-cmd/castflow/releases (latest **v0.3.6**, installed on this PC; v0.3.5 is also live) |
 | Installed on this PC | `C:\Users\DELL\AppData\Local\Programs\CastFlow\CastFlow.exe` (double-click, native window, no browser/terminal) |
 | Handoff folder | `C:\Users\DELL\Downloads\CastFlow-Handoff` (copy of latest EXE + checksums + status docs) |
 | Auth | `gh` logged in as `adefolarinadeduwon-cmd` with `repo` + `workflow`; `gh auth setup-git` done |
 | Environment | Windows 11, Node 24, Edge at `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`. **No Rust, no Android SDK, no Xcode/macOS.** Android/iOS/macOS/Linux builds run on GitHub Actions. |
-| Tests | `npm test` → **34/34 pass** with local server running and `CHROME` set to Edge |
+| Tests | `npm test` → **37/37 pass** with local server running and `CHROME` set to Edge. **Always run `npm run build` before `npm test`** (the test server serves `dist/`). |
 | Security | `npm audit`: 0 vulnerabilities; strict CSP + nosniff + anti-framing; origin allow-list; exponential pairing lockout |
 | Release pipeline | `scripts/release-now.ps1` (build → smoke test → install on this PC → commit/push → GitHub release + SHA-256) |
 
-**In flight at handoff:** a `release-now.ps1 -Version 0.3.5` run backgrounded for ~2 minutes. Before anything else, check `git log --oneline -3`, `gh release list --limit 3` and whether `CastFlow-Setup-0.3.5.exe` exists on disk and on GitHub. If 0.3.5 is not green, fix it first (last known cause: `recovery.mjs` missing from electron-builder `files` — fixed in `desktop/electron/package.json`).
+**Current split (hand-in-hand):** OpenCode completed the Connections reliability fixes and the **Recording** category (pause/resume, storage pre-check, timestamped filenames, format negotiation) in 0.3.5–0.3.6. Codex should take **Speed**, **Latency**, **Video quality**, **Audio** or **Extra features** from §6, never duplicate OpenCode's work, and always `git pull --rebase` before starting.
 
 ## 3. First commands (before any edit)
 
