@@ -387,7 +387,8 @@ function App() {
     };
   }, [s.stream]);
   function capture() {
-    const v = video.current!;
+    const v = video.current;
+    if (!v || !v.videoWidth || !v.videoHeight) return;
     const c = document.createElement("canvas");
     c.width = v.videoWidth;
     c.height = v.videoHeight;

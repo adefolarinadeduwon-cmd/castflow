@@ -243,12 +243,16 @@ function ownCertificateFingerprint() {
 }
 
 function setupNativeCapture(origin) {
+  const expected = origin.replace(/\/$/, "");
   // Native OS picker for browser screen sharing inside CastFlow, with Windows
   // loopback audio support. Falls back to Chromium's picker when unavailable.
   try {
     session.defaultSession.setDisplayMediaRequestHandler(
       async (req, respond) => {
-        if (!req.userGesture || req.securityOrigin.replace(/\/$/, "") !== origin)
+        if (
+          !req.userGesture ||
+          req.securityOrigin.replace(/\/$/, "") !== expected
+        )
           return respond({});
         try {
           const sources = await desktopCapturer.getSources({

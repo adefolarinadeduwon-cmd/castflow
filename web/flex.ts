@@ -109,8 +109,8 @@ export const VIDEO_CODEC_ORDER = [
   "video/H264",
   "video/H265",
   "video/AV1",
-  "video/VP9",
   "video/VP8",
+  "video/VP9",
 ] as const;
 
 /** First supported codec in preference order, or null. Case-insensitive. */

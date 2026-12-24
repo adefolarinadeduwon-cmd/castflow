@@ -34,6 +34,15 @@ function collector(ws) {
   return ws;
 }
 
+test("serves the receiver UI with security headers", async () => {
+  const res = await fetch(`http://127.0.0.1:${PORT}/`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("content-security-policy") || "", /default-src 'self'/);
+  assert.equal(res.headers.get("x-frame-options"), "DENY");
+  const html = await res.text();
+  assert.match(html, /CastFlow/);
+});
+
 test("rejects a foreign WebSocket origin, allows the local origin", async () => {
   const bad = await connect("https://evil.example");
   const closed = once(bad, "close");

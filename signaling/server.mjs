@@ -6,7 +6,10 @@ import { randomInt, randomUUID } from "node:crypto";
 import { interfaces, gateway, selfSigned } from "./network.mjs";
 import { trusted } from "./trusted.mjs";
 import { X509Certificate } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { Bonjour } from "bonjour-service";
+const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const args = process.argv.slice(2);
 function flag(name) {
   if (!args.includes(name)) return;
@@ -46,8 +49,8 @@ if (tls && !PUBLIC_URL) {
   setInterval(() => gateway((x) => (router = x)), 30000).unref();
 }
 const handler = (req, res) => {
-  const path = req.url.split("?")[0];
-  if (path === "/network.json") {
+  const pathname = req.url.split("?")[0];
+  if (pathname === "/network.json") {
     const local =
       ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
         req.socket.remoteAddress,
@@ -81,10 +84,10 @@ const handler = (req, res) => {
       }),
     );
   }
-  const f = path === "/" ? "index.html" : path.slice(1);
+  const f = pathname === "/" ? "index.html" : pathname.slice(1);
   if (
     !/^(assets\/[\w.-]+|index.html|sw.js|icon.svg|app.webmanifest)$/.test(f) ||
-    !fs.existsSync("dist/" + f)
+    !fs.existsSync(path.join(DIST, f))
   ) {
     res.writeHead(404).end();
     return;
@@ -107,7 +110,7 @@ const handler = (req, res) => {
     "Content-Security-Policy",
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
-  fs.createReadStream("dist/" + f).pipe(res);
+  fs.createReadStream(path.join(DIST, f)).pipe(res);
 };
 export const server = tls
   ? https.createServer(tls, handler)
@@ -128,8 +131,7 @@ if (args.includes("--mdns") && tls && !PUBLIC_URL) {
   });
 }
 const tickets = new Map();
-const rooms = new Map(),
-  tries = new Map();
+const rooms = new Map();
 // Per-IP exponential backoff for pairing guesses (memory-bounded).
 const attempts = new Map();
 function checkPairLimit(ip) {

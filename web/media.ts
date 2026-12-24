@@ -1,3 +1,12 @@
+import { VIDEO_CODEC_ORDER } from "./flex";
+
+const codecRank = (mime: string) => {
+  const index = VIDEO_CODEC_ORDER.findIndex(
+    (c) => c.toLowerCase() === mime.toLowerCase(),
+  );
+  return index < 0 ? VIDEO_CODEC_ORDER.length + 1 : index;
+};
+
 export function peer(stream?: MediaStream) {
   const p = new RTCPeerConnection({ iceServers: [] });
   stream?.getTracks().forEach((t) => p.addTrack(t, stream));
@@ -6,9 +15,7 @@ export function peer(stream?: MediaStream) {
     if (t.receiver.track.kind === "video" && codecs && t.setCodecPreferences)
       t.setCodecPreferences(
         [...codecs].sort(
-          (a, b) =>
-            Number(b.mimeType === "video/H264") -
-            Number(a.mimeType === "video/H264"),
+          (a, b) => codecRank(a.mimeType) - codecRank(b.mimeType),
         ),
       );
   }

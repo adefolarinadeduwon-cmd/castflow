@@ -76,10 +76,11 @@ test("duplicate capabilities and implementations are rejected", () => {
   );
 });
 
-test("codec preference is H264, H265, AV1, VP9, VP8 and case-insensitive", () => {
+test("codec preference is H264, H265, AV1, VP8, VP9 and case-insensitive", () => {
   assert.equal(pickCodec(["video/VP8", "video/H264"]), "video/H264");
   assert.equal(pickCodec(["video/vp9", "video/av1"]), "video/AV1");
-  assert.equal(pickCodec(["video/VP8"]), "video/VP8");
+  assert.equal(pickCodec(["video/VP9", "video/vp8"]), "video/VP8");
+  assert.equal(pickCodec(["video/VP9"]), "video/VP9");
   assert.equal(pickCodec([]), null);
 });
 
