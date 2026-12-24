@@ -284,6 +284,7 @@ function App() {
     });
     let n = 0,
       idle = 0,
+      lastTotalFrames = 0,
       id: number,
       start = performance.now();
     let lastPresented = 0;
@@ -298,11 +299,17 @@ function App() {
     const interval = setInterval(
       () => {
         const now = performance.now();
-        if (id !== undefined) frames((n * 1000) / (now - start));
+        // requestVideoFrameCallback is Chromium-only; Firefox/Safari use
+        // getVideoPlaybackQuality().totalVideoFrames instead.
+        const quality = v.getVideoPlaybackQuality?.();
+        const total = quality?.totalVideoFrames ?? 0;
+        const newFrames = id !== undefined ? n : Math.max(0, total - lastTotalFrames);
+        lastTotalFrames = total;
+        if (id !== undefined || quality) frames((newFrames * 1000) / (now - start));
         // Black-screen / freeze detection: only for direct WebRTC, only while
         // really playing and visible. Counts presented frames, never guesses.
         if (!s.bridge && !s.local && !pausedRef.current && !document.hidden) {
-          if (n === 0 && v.readyState >= 2) idle += lowMemory ? 2 : 1;
+          if (newFrames === 0 && v.readyState >= 2) idle += lowMemory ? 2 : 1;
           else idle = 0;
           setStall(idle >= 4 ? idle : 0);
         } else if (idle) {
