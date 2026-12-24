@@ -43,6 +43,28 @@ test("serves the receiver UI with security headers", async () => {
   assert.match(html, /CastFlow/);
 });
 
+test("malformed signaling messages do not crash the server", async () => {
+  const ws = collector(await connect());
+  const payloads = [
+    "null",
+    "123",
+    '"hello"',
+    "[]",
+    "{}",
+    JSON.stringify({ type: 9, code: null }),
+    JSON.stringify({ type: "join", code: 123456 }),
+    JSON.stringify({ type: "offer", sdp: "x".repeat(70000) }),
+    JSON.stringify({ type: "bridge", audio: "yes" }),
+    JSON.stringify({ type: "trusted-remove", id: "../etc/passwd" }),
+  ];
+  for (const payload of payloads) ws.send(payload);
+  ws.send(Buffer.alloc(2048, 1));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const health = await fetch(`http://127.0.0.1:${PORT}/`);
+  assert.equal(health.status, 200, "server still alive after malformed input");
+  ws.close();
+});
+
 test("rejects a foreign WebSocket origin, allows the local origin", async () => {
   const bad = await connect("https://evil.example");
   const closed = once(bad, "close");

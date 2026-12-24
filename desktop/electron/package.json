@@ -1,7 +1,7 @@
 {
   "name": "castflow-desktop",
   "productName": "CastFlow",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "CastFlow desktop receiver - free local screen mirroring",
   "author": {
     "name": "CastFlow contributors",
