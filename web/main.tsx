@@ -110,6 +110,7 @@ function App() {
     [problem, warn] = state(""),
     [stall, setStall] = state(0),
     [firewallMsg, setResult] = state(""),
+    [usbInfo, setUsb] = state<any>(null),
     [replay, setReplay] = state(false),
     [hasReplay, setHasReplay] = state(false),
     [bench, setBench] = state(false),
@@ -1193,7 +1194,41 @@ function App() {
               <X />
             </button>
           </div>
-          {modal === "Firewall" ? (
+          {modal === "USB Casting" ? (
+            <>
+              <h3>Android USB casting · device check</h3>
+              {!usbInfo ? (
+                <p>Checking connected devices…</p>
+              ) : (
+                <>
+                  <p>
+                    {usbInfo.devices?.length
+                      ? `${usbInfo.devices.length} Android USB device(s) detected.`
+                      : "No Android device detected. Use a data-capable USB cable (not charge-only)."}
+                  </p>
+                  {usbInfo.devices?.map((d: any, i: number) => (
+                    <p key={i}>
+                      <b>{d.name}</b> — {d.isAdb ? "ADB interface ready" : "USB interface detected"}
+                    </p>
+                  ))}
+                  <p>
+                    Platform tools (ADB):{" "}
+                    {usbInfo.adb ? "Found on this computer" : "Not installed on PATH"}
+                    . You can still cast wirelessly with the CastFlow Android app
+                    over the same Wi-Fi, your phone hotspot or USB tethering -
+                    no developer options needed.
+                  </p>
+                  <p>
+                    To prepare USB debugging on the phone: open Settings → About
+                    phone → tap Build number 7 times → Developer options → enable
+                    USB debugging → connect and tap Allow on the phone. Never
+                    approve an unknown computer.
+                  </p>
+                  <button onClick={() => open("Network")}>Back to Network</button>
+                </>
+              )}
+            </>
+          ) : modal === "Firewall" ? (
             <>
               <h3>Windows Firewall</h3>
               <p>{firewallMsg || "Checking…"}</p>
@@ -1221,6 +1256,19 @@ function App() {
                     }}
                   >
                     Allow phone casting (Windows Firewall)
+                  </button>
+                  <button
+                    onClick={async () => {
+                      setUsb(null);
+                      open("USB Casting");
+                      try {
+                        setUsb(await (window as any).castflow.usbStatus());
+                      } catch {
+                        setUsb({ devices: [], adb: false, error: "Unavailable" });
+                      }
+                    }}
+                  >
+                    Check Android USB device
                   </button>
                   <small>
                     One administrator approval, private networks and local subnet

@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { StartupGuard, logLine } from "./recovery.mjs";
+import { usbStatus } from "./usb.mjs";
 
 const guard = new StartupGuard(path.join(os.homedir(), ".castflow"));
 
@@ -189,6 +190,7 @@ function allowPhoneCasting() {
   });
 }
 ipcMain.handle("allow-phone-casting", allowPhoneCasting);
+ipcMain.handle("usb-status", usbStatus);
 
 function buildTray() {
   try {
