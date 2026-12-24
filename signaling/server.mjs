@@ -145,6 +145,7 @@ function checkPairLimit(ip) {
   return { ok: state.count < 10, wait: 0 };
 }
 function recordFail(ip) {
+  if (attempts.size > 5000) attempts.clear();
   const now = Date.now();
   const state = attempts.get(ip);
   if (!state || now - state.windowStart > 120000) {
@@ -159,7 +160,6 @@ function recordFail(ip) {
     state.windowStart = now;
   }
 }
-if (attempts.size > 5000) attempts.clear();
 const wss = new WebSocketServer({ server, maxPayload: 4194304 });
 setInterval(() => {
   for (const s of wss.clients) {
