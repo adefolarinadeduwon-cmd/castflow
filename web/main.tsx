@@ -44,6 +44,11 @@ import { connect } from "./session";
 import { plan } from "./plans";
 import { browserRegistry, pickRecordingFormat } from "./flex";
 import { BenchmarkRecorder, sampleFromStats } from "./benchmark";
+import {
+  recordingCapabilities,
+  recordingName,
+  freeStorageBytes,
+} from "./record";
 import { Quality } from "./Quality";
 import { interpolate } from "./interpolate";
 import { Waves } from "./Waves";
@@ -52,10 +57,10 @@ import "./style.css";
 const sender =
   location.hash === "#/send" ||
   new URLSearchParams(location.search).has("send");
-function download(blob: Blob, ext: string) {
+function download(blob: Blob, ext: string, name?: string) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "CastFlow-" + Date.now() + "." + ext;
+  a.download = name || "CastFlow-" + Date.now() + "." + ext;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
@@ -341,9 +346,20 @@ function App() {
     c.toBlob((b) => b && download(b, "png"));
   }
   function bestRecordingType() {
-    return typeof MediaRecorder === "undefined"
-      ? null
-      : pickRecordingFormat((type) => MediaRecorder.isTypeSupported(type));
+    return recordingCapabilities()?.mimeType
+      ? ([recordingCapabilities()!.mimeType, recordingCapabilities()!.ext] as const)
+      : null;
+  }
+  function toggleRecordingPause() {
+    const r = recorder.current;
+    if (!r || r.state === "inactive") return;
+    if (r.state === "recording" && typeof r.pause === "function") {
+      r.pause();
+      set({ ...s, recordingPaused: true });
+    } else if (r.state === "paused" && typeof r.resume === "function") {
+      r.resume();
+      set({ ...s, recordingPaused: false });
+    }
   }
   function toggleRecording() {
     if (rec) {
@@ -351,6 +367,10 @@ function App() {
       return;
     }
     try {
+      void freeStorageBytes().then((free) => {
+        if (free !== null && free < 100 * 1024 * 1024)
+          warn("Less than 100 MB of free storage. Recording may fail.");
+      });
       const format = bestRecordingType();
       const source =
         typeof s.stream === "string"
@@ -370,15 +390,14 @@ function App() {
       };
       r.onstop = () => {
         record(false);
+        set((old: any) => ({ ...old, recordingPaused: false }));
         const type = r.mimeType || format?.[0] || "video/webm";
-        download(
-          new Blob(chunks, { type }),
-          type.includes("mp4")
-            ? "mp4"
-            : type.includes("matroska")
-              ? "mkv"
-              : "webm",
-        );
+        const ext = type.includes("mp4")
+          ? "mp4"
+          : type.includes("matroska")
+            ? "mkv"
+            : "webm";
+        download(new Blob(chunks, { type }), ext, recordingName(ext));
       };
       r.start(1000);
       record(true);
@@ -832,6 +851,17 @@ function App() {
                 >
                   {rec ? <Square /> : <Circle size={18} />}
                 </button>
+                {rec && (
+                  <button
+                    title={s.recordingPaused ? "Resume recording" : "Pause recording"}
+                    disabled={
+                      !recordingCapabilities()?.canPause
+                    }
+                    onClick={toggleRecordingPause}
+                  >
+                    {s.recordingPaused ? <Circle size={14} /> : <Square size={14} />}
+                  </button>
+                )}
                 <button
                   title={bench ? "Stop benchmark and export" : "Start benchmark"}
                   className={bench ? "red" : ""}
