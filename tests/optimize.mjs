@@ -14,13 +14,21 @@ const device = (over = {}) => ({
 const profiles = [
   { id: "720p30", width: 1280, height: 720, fps: 30, experimental: false },
   { id: "1080p60", width: 1920, height: 1080, fps: 60, experimental: false },
+  { id: "120 FPS", width: 1920, height: 1080, fps: 120, experimental: false },
   { id: "8K", width: 7680, height: 4320, fps: 60, experimental: true },
 ];
 
-test("picks the highest smooth non-experimental profile", () => {
+test("picks the highest smooth non-experimental profile (120 FPS when smooth)", () => {
   const result = recommendProfile(device(), profiles, () => "smooth");
-  assert.equal(result.profileId, "1080p60");
+  assert.equal(result.profileId, "120 FPS");
   assert.equal(result.codec, "video/H264");
+});
+
+test("falls back to 1080p60 when 120 FPS is not smooth", () => {
+  const result = recommendProfile(device(), profiles, (p) =>
+    p.fps > 60 ? "ok" : "smooth",
+  );
+  assert.equal(result.profileId, "1080p60");
 });
 
 test("never picks experimental profiles by default", () => {
@@ -38,9 +46,9 @@ test("allowExperimental enables them when the decode is smooth", () => {
   assert.equal(result.profileId, "8K");
 });
 
-test("falls back to 720p when 1080p is unsupported", () => {
+test("falls back to 720p when 1080p and 120 FPS are unsupported", () => {
   const result = recommendProfile(device(), profiles, (p) =>
-    p.id === "1080p60" ? "unsupported" : "smooth",
+    p.width >= 1920 ? "unsupported" : "smooth",
   );
   assert.equal(result.profileId, "720p30");
 });

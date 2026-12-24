@@ -1,7 +1,7 @@
 {
   "name": "castflow-desktop",
   "productName": "CastFlow",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "CastFlow desktop receiver - free local screen mirroring",
   "author": {
     "name": "CastFlow contributors",
@@ -28,6 +28,13 @@
     "appId": "app.castflow.receiver",
     "productName": "CastFlow",
     "electronLanguages": ["en-US"],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "adefolarinadeduwon-cmd",
+        "repo": "castflow"
+      }
+    ],
     "directories": {
       "output": "../../release-assets"
     },

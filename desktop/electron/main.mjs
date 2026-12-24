@@ -1,4 +1,16 @@
-import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, utilityProcess } from "electron";
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  Tray,
+  desktopCapturer,
+  dialog,
+  ipcMain,
+  nativeImage,
+  session,
+  utilityProcess,
+} from "electron";
+import { X509Certificate } from "node:crypto";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -125,6 +137,8 @@ function createWindow() {
     minWidth: 900,
     minHeight: 620,
     backgroundColor: "#0a0c0d",
+    backgroundThrottling: false,
+    icon: path.join(here, "icon.ico"),
     title: "CastFlow",
     autoHideMenuBar: false,
     webPreferences: {
@@ -219,6 +233,92 @@ function buildTray() {
   }
 }
 
+function ownCertificateFingerprint() {
+  try {
+    const pem = fs.readFileSync(path.join(os.homedir(), ".castflow", "receiver.crt"));
+    return new X509Certificate(pem).fingerprint256;
+  } catch {
+    return null;
+  }
+}
+
+function setupNativeCapture(origin) {
+  // Native OS picker for browser screen sharing inside CastFlow, with Windows
+  // loopback audio support. Falls back to Chromium's picker when unavailable.
+  try {
+    session.defaultSession.setDisplayMediaRequestHandler(
+      async (req, respond) => {
+        if (!req.userGesture || req.securityOrigin.replace(/\/$/, "") !== origin)
+          return respond({});
+        try {
+          const sources = await desktopCapturer.getSources({
+            types: ["window", "screen"],
+            thumbnailSize: { width: 0, height: 0 },
+          });
+          const options = sources.map((s) => ({
+            label: s.name.replaceAll("&", "&&"),
+            click: () => {
+              chosen = s;
+            },
+          }));
+          let chosen;
+          if (!options.length) return respond({});
+          Menu.buildFromTemplate([
+            ...options,
+            { type: "separator" },
+            { label: "Cancel" },
+          ]).popup({
+            callback: () =>
+              setTimeout(
+                () =>
+                  respond(
+                    chosen
+                      ? {
+                          video: chosen,
+                          ...(req.audioRequested && process.platform === "win32"
+                            ? { audio: "loopback" }
+                            : {}),
+                        }
+                      : {},
+                  ),
+                0,
+              ),
+          });
+        } catch {
+          respond({});
+        }
+      },
+      { useSystemPicker: true },
+    );
+  } catch {
+    /* older Electron: Chromium's picker remains available */
+  }
+}
+
+function setupCertificateVerifier(origin) {
+  const fingerprint = ownCertificateFingerprint();
+  if (!fingerprint) return;
+  session.defaultSession.setCertificateVerifyProc((req, done) => {
+    const own =
+      new URL(origin).hostname === req.hostname &&
+      new X509Certificate(req.certificate.data).fingerprint256 === fingerprint;
+    done(own ? 0 : -3);
+  });
+}
+
+function showConnectionDetails() {
+  const fingerprint = ownCertificateFingerprint();
+  void dialog.showMessageBox({
+    title: "Connection details",
+    message: "Receiver address",
+    detail:
+      url +
+      (fingerprint
+        ? "\n\nCertificate SHA-256\n" + fingerprint
+        : "\n\nNo custom certificate is active."),
+  });
+}
+
 function buildMenu() {
   const template = [
     {
@@ -256,6 +356,7 @@ function buildMenu() {
     {
       label: "Help",
       submenu: [
+        { label: "Connection details", click: showConnectionDetails },
         { label: "Allow phone casting (firewall)", click: allowPhoneCasting },
         { label: "Hardware acceleration status", click: showGpuStatus },
         { label: "Open logs folder", click: () => app.getPath("logs") },
@@ -289,6 +390,8 @@ app.whenReady().then(async () => {
     console.log("Starting receiver at", url);
     await waitForServer();
     console.log("Receiver responding");
+    setupCertificateVerifier(url);
+    setupNativeCapture(url);
     buildMenu();
     buildTray();
     createWindow();

@@ -38,7 +38,7 @@ export const startUrl =
         : HOST) +
     ":" +
     PORT;
-const leaf = tls && new X509Certificate(tls.cert);
+export const leaf = tls && new X509Certificate(tls.cert);
 let router;
 if (tls && !PUBLIC_URL) {
   console.log("Receiver certificate SHA-256", leaf.fingerprint256);
@@ -109,7 +109,7 @@ const handler = (req, res) => {
   );
   fs.createReadStream("dist/" + f).pipe(res);
 };
-const server = tls
+export const server = tls
   ? https.createServer(tls, handler)
   : http.createServer(handler);
 if (args.includes("--mdns") && tls && !PUBLIC_URL) {

@@ -633,10 +633,16 @@ function App() {
       muted={sender || !vol || blackout}
       ref={video}
       style={{
-        filter: sender ? "none" : filter,
+        // Only attach a CSS filter when the user changed picture controls.
+        // A default filter still creates a compositing pass on some browsers.
+        ...(sender || (picture[0] === 100 && picture[1] === 100 && picture[2] === 100)
+          ? {}
+          : { filter }),
         visibility: blackout ? "hidden" : "visible",
         objectFit: fill ? "cover" : "contain",
-        transform: "rotate(" + rotation * 90 + "deg)",
+        ...(rotation
+          ? { transform: "rotate(" + rotation * 90 + "deg)" }
+          : {}),
         ...(rotation % 2 ? { width: "100cqh", height: "100cqw" } : {}),
       }}
     />
