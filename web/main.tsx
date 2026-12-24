@@ -43,7 +43,7 @@ import {
 import { connect } from "./session";
 import { plan } from "./plans";
 import { browserRegistry, pickRecordingFormat } from "./flex";
-import { BenchmarkRecorder, sampleFromStats } from "./benchmark";
+import { BenchmarkRecorder, sampleFromStats, median, percentile } from "./benchmark";
 import {
   recordingCapabilities,
   recordingName,
@@ -207,6 +207,8 @@ function App() {
     panel = useRef<HTMLDivElement>(null),
     recorder = useRef<MediaRecorder | null>(null),
     benchmark = useRef(new BenchmarkRecorder()),
+    rttHistory = useRef<number[]>([]),
+    fpsHistory = useRef<number[]>([]),
     pausedRef = useRef(false);
   useEffect(() => {
     pausedRef.current = !!s.paused;
@@ -318,6 +320,18 @@ function App() {
               framesDropped: v.getVideoPlaybackQuality().droppedVideoFrames,
             },
           }));
+        const sampleRtt = Number(s.stats?.rtt) * 1000;
+        if (Number.isFinite(sampleRtt) && sampleRtt >= 0) {
+          rttHistory.current.push(sampleRtt);
+          if (rttHistory.current.length > 120) rttHistory.current.shift();
+        }
+        if (id !== undefined && n) {
+          const value = (n * 1000) / (now - start);
+          if (Number.isFinite(value)) {
+            fpsHistory.current.push(value);
+            if (fpsHistory.current.length > 120) fpsHistory.current.shift();
+          }
+        }
         if (benchmark.current.active)
           benchmark.current.record(
             sampleFromStats(
@@ -1380,6 +1394,14 @@ function App() {
                 ),
                 "Dropped frames": stats.framesDropped ?? "—",
                 "Network round trip (ms)": fmt(stats.rtt * 1000, 1),
+                "RTT median / p95 (ms)":
+                  rttHistory.current.length > 1
+                    ? `${fmt(median(rttHistory.current), 1)} / ${fmt(percentile(rttHistory.current, 95), 1)}`
+                    : "—",
+                "Presented fps median / p5":
+                  fpsHistory.current.length > 1
+                    ? `${fmt(median(fpsHistory.current))} / ${fmt(percentile(fpsHistory.current, 5))}`
+                    : "—",
                 "Packets lost": stats.packetsLost ?? "—",
               }).map(([k, v]) => (
                 <p className="row" key={k}>
