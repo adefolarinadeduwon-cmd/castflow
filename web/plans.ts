@@ -27,7 +27,7 @@ export function plan(name: string) {
     mbps,
     jitter,
     hz,
-    experimental: height > 1080 || fps > 60,
+    experimental: height > 1080 || fps > 120,
     hint: name === "Presentation" ? "text" : "motion",
   };
 }
