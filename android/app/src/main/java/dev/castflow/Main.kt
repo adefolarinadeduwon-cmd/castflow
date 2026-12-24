@@ -149,8 +149,16 @@ class Cast:Service(){
   val (w,h)=dimensions();source?.adaptOutputFormat(w,h,fps);capture?.changeCaptureFormat(w,h,fps)
  }
  fun start(token:Intent,profile:String){
-  size=if(profile=="Lite")540 else if(profile=="Battery"||profile=="Gaming"||Build.VERSION.SDK_INT<29)720 else 1080
-  fps=if(profile=="Lite")24 else if(profile=="Battery"||Build.VERSION.SDK_INT<29)30 else 60
+  size=when(profile){
+   "Lite","Low data"->540
+   "Battery","Eco","Presentation"->720
+   else->if(Build.VERSION.SDK_INT<29)720 else 1080
+  }
+  fps=when(profile){
+   "Lite"->24
+   "Battery","Eco","Low data"->30
+   else->if(Build.VERSION.SDK_INT<29)30 else 60
+  }
   if(!initialized){
    PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(this).createInitializationOptions())
    initialized=true
