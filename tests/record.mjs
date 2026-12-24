@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { recordingName, recordingCapabilities, freeStorageBytes } from "../web/record.ts";
+import { recordingName, recordingCapabilities, freeStorageBytes, trimSegments } from "../web/record.ts";
 
 test("recording filenames are timestamped and collision-resistant", () => {
   const d = new Date(2026, 11, 24, 2, 5, 9);
@@ -15,4 +15,11 @@ test("capability check does not throw outside a browser", () => {
 
 test("storage check does not throw outside a browser", async () => {
   assert.equal(await freeStorageBytes(), null);
+});
+
+test("trimSegments keeps only the last N segments", () => {
+  assert.deepEqual(trimSegments([1, 2, 3, 4, 5], 3), [3, 4, 5]);
+  assert.deepEqual(trimSegments([1, 2], 5), [1, 2]);
+  assert.deepEqual(trimSegments([], 3), []);
+  assert.deepEqual(trimSegments([1, 2, 3], 0), [3]);
 });

@@ -48,6 +48,7 @@ import {
   recordingCapabilities,
   recordingName,
   freeStorageBytes,
+  ReplayBuffer,
 } from "./record";
 import { Quality } from "./Quality";
 import { interpolate } from "./interpolate";
@@ -109,6 +110,8 @@ function App() {
     [problem, warn] = state(""),
     [stall, setStall] = state(0),
     [firewallMsg, setResult] = state(""),
+    [replay, setReplay] = state(false),
+    [hasReplay, setHasReplay] = state(false),
     [bench, setBench] = state(false),
     [blackout, hide] = state(false);
   const [local, source] = state<{
@@ -208,6 +211,7 @@ function App() {
     panel = useRef<HTMLDivElement>(null),
     recorder = useRef<MediaRecorder | null>(null),
     benchmark = useRef(new BenchmarkRecorder()),
+    replayBuf = useRef<ReplayBuffer | null>(null),
     rttHistory = useRef<number[]>([]),
     fpsHistory = useRef<number[]>([]),
     pausedRef = useRef(false);
@@ -333,6 +337,7 @@ function App() {
             if (fpsHistory.current.length > 120) fpsHistory.current.shift();
           }
         }
+        if (replayBuf.current) setHasReplay(replayBuf.current.available);
         if (benchmark.current.active)
           benchmark.current.record(
             sampleFromStats(
@@ -350,6 +355,8 @@ function App() {
       if (id !== undefined) v.cancelVideoFrameCallback(id);
       clearInterval(interval);
       if (recorder.current?.state === "recording") recorder.current.stop();
+      replayBuf.current?.stop();
+      replayBuf.current = null;
     };
   }, [s.stream]);
   function capture() {
@@ -364,6 +371,33 @@ function App() {
     return recordingCapabilities()?.mimeType
       ? ([recordingCapabilities()!.mimeType, recordingCapabilities()!.ext] as const)
       : null;
+  }
+  function toggleReplay() {
+    if (replayBuf.current) {
+      replayBuf.current.stop();
+      replayBuf.current = null;
+      setReplay(false);
+      setHasReplay(false);
+      return;
+    }
+    const info = recordingCapabilities();
+    if (!info) {
+      warn("Replay buffer unavailable in this browser");
+      return;
+    }
+    const source =
+      typeof s.stream === "string"
+        ? (video.current as any).captureStream()
+        : s.stream;
+    const buf = new ReplayBuffer(source, info, 5000, 3);
+    buf.start();
+    replayBuf.current = buf;
+    setReplay(true);
+  }
+  function saveReplay() {
+    const last = replayBuf.current?.last();
+    if (!last) return;
+    download(last.blob, recordingCapabilities()?.ext || "webm", recordingName(recordingCapabilities()?.ext || "webm"));
   }
   function toggleRecordingPause() {
     const r = recorder.current;
@@ -875,6 +909,19 @@ function App() {
                     onClick={toggleRecordingPause}
                   >
                     {s.recordingPaused ? <Circle size={14} /> : <Square size={14} />}
+                  </button>
+                )}
+                <button
+                  title={replay ? "Stop replay buffer" : "Start replay buffer (last 15s)"}
+                  className={replay ? "accent" : ""}
+                  disabled={!active || rec}
+                  onClick={toggleReplay}
+                >
+                  <Timer size={18} />
+                </button>
+                {replay && hasReplay && (
+                  <button title="Save last 15 seconds" onClick={saveReplay}>
+                    <Download size={16} />
                   </button>
                 )}
                 <button
