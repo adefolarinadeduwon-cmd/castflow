@@ -98,16 +98,19 @@ export class ReplayBuffer {
       }
     }
     if (this.stopped) return;
-    this.chunks = [];
+    // Capture this segment's chunks in a local closure: the next cut() clears
+    // this.chunks before the previous recorder's onstop may fire.
+    const chunks: Blob[] = [];
+    this.chunks = chunks;
     const r = new MediaRecorder(this.source, {
       mimeType: this.info.mimeType,
       videoBitsPerSecond: 4_000_000,
     });
     r.ondataavailable = (e) => {
-      if (e.data.size) this.chunks.push(e.data);
+      if (e.data.size) chunks.push(e.data);
     };
     r.onstop = () => {
-      const blob = new Blob(this.chunks, { type: r.mimeType || this.info.mimeType });
+      const blob = new Blob(chunks, { type: r.mimeType || this.info.mimeType });
       if (blob.size > 0 && !this.stopped) {
         this.segments.push({
           blob,
