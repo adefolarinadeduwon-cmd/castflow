@@ -108,6 +108,7 @@ function App() {
     [generated, rate] = state(0),
     [problem, warn] = state(""),
     [stall, setStall] = state(0),
+    [firewallMsg, setResult] = state(""),
     [bench, setBench] = state(false),
     [blackout, hide] = state(false);
   const [local, source] = state<{
@@ -1138,9 +1139,41 @@ function App() {
               <X />
             </button>
           </div>
-          {modal === "Network" ? (
+          {modal === "Firewall" ? (
+            <>
+              <h3>Windows Firewall</h3>
+              <p>{firewallMsg || "Checking…"}</p>
+              <p>
+                If a prompt appeared, approve it once. CastFlow only allows
+                connections from your local subnet on private networks.
+              </p>
+              <button onClick={() => open("Network")}>Back to Network</button>
+            </>
+          ) : modal === "Network" ? (
             <>
               {network.settings}
+              {(window as any).castflow?.platform === "win32" && (
+                <div className="firewallRow">
+                  <button
+                    className="primary"
+                    onClick={async () => {
+                      try {
+                        const result = await (window as any).castflow.allowPhoneCasting();
+                        open("Firewall");
+                        setResult(result.ok ? "Firewall rule requested." : result.reason);
+                      } catch {
+                        warn("Firewall helper unavailable");
+                      }
+                    }}
+                  >
+                    Allow phone casting (Windows Firewall)
+                  </button>
+                  <small>
+                    One administrator approval, private networks and local subnet
+                    only. Never opens the app to the internet.
+                  </small>
+                </div>
+              )}
               <h3>Previously approved devices</h3>
               {s.trusted?.length ? (
                 <ul className="trustedList">

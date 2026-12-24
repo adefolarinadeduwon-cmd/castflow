@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, Tray, dialog, nativeImage, utilityProcess } from "electron";
+import { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, utilityProcess } from "electron";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -126,7 +126,12 @@ function createWindow() {
     backgroundColor: "#0a0c0d",
     title: "CastFlow",
     autoHideMenuBar: false,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      preload: path.join(here, "preload.cjs"),
+    },
   });
   win.loadURL(url);
   win.on("close", () => {
@@ -162,7 +167,7 @@ function showWindow() {
 
 function allowPhoneCasting() {
   if (process.platform !== "win32") {
-    return;
+    return Promise.resolve({ ok: false, reason: "Windows only" });
   }
   const exe = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
   const quote = (value) => "'" + String(value).replace(/'/g, "''") + "'";
@@ -172,10 +177,18 @@ function allowPhoneCasting() {
       .map(quote)
       .join(",") +
     ")";
-  execFile("powershell.exe", ["-NoProfile", "-Command", command], { windowsHide: true }, (error) => {
-    if (error) console.error("Firewall helper:", error.message);
+  return new Promise((resolve) => {
+    execFile("powershell.exe", ["-NoProfile", "-Command", command], { windowsHide: true }, (error) => {
+      if (error) {
+        logLine(guard.logFile, "firewall helper: " + error.message);
+        resolve({ ok: false, reason: "Administrator consent was not granted." });
+      } else {
+        resolve({ ok: true, reason: "Firewall rule requested (private networks, local subnet only)." });
+      }
+    });
   });
 }
+ipcMain.handle("allow-phone-casting", allowPhoneCasting);
 
 function buildTray() {
   try {
