@@ -50,6 +50,7 @@ import {
   freeStorageBytes,
   ReplayBuffer,
 } from "./record";
+import { countLateFrames, maxLateMs, pushPacingSample } from "./pacing";
 import { Quality } from "./Quality";
 import { interpolate } from "./interpolate";
 import { Waves } from "./Waves";
@@ -215,6 +216,7 @@ function App() {
     replayBuf = useRef<ReplayBuffer | null>(null),
     rttHistory = useRef<number[]>([]),
     fpsHistory = useRef<number[]>([]),
+    pacingSamples = useRef<Array<{ expected: number; presented: number }>>([]),
     pausedRef = useRef(false);
   useEffect(() => {
     pausedRef.current = !!s.paused;
@@ -294,6 +296,14 @@ function App() {
         ? Math.max(0, metadata.presentedFrames - lastPresented)
         : 1;
       lastPresented = metadata.presentedFrames;
+      if (
+        typeof metadata.expectedDisplayTime === "number" &&
+        typeof metadata.presentationTime === "number"
+      )
+        pushPacingSample(pacingSamples.current, {
+          expected: metadata.expectedDisplayTime,
+          presented: metadata.presentationTime,
+        });
       id = v!.requestVideoFrameCallback(tick);
     }
     if (v.requestVideoFrameCallback) id = v.requestVideoFrameCallback(tick);
@@ -1545,6 +1555,10 @@ function App() {
                 "Presented fps median / p5":
                   fpsHistory.current.length > 1
                     ? `${fmt(median(fpsHistory.current))} / ${fmt(percentile(fpsHistory.current, 5))}`
+                    : "—",
+                "Late frames (>16ms) / max":
+                  pacingSamples.current.length
+                    ? `${countLateFrames(pacingSamples.current, 16)} / ${fmt(maxLateMs(pacingSamples.current), 1)} ms`
                     : "—",
                 "Packets lost": stats.packetsLost ?? "—",
               }).map(([k, v]) => (
