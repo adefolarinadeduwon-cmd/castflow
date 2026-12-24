@@ -129,8 +129,9 @@ export function Quality({
       </div>
       {channel !== "Stable" && (
         <p className="notice">
-          {channel} channel: experimental modes are requested targets only. They
-          stay disabled until the exact device combination is benchmarked.
+          {channel} channel: these are requested targets only and are not
+          verified on your hardware. The live dashboard shows the actual
+          captured, decoded and presented rates.
         </p>
       )}
       <div className="row">

@@ -219,7 +219,9 @@ export function connect(
     if (restarts++ >= 3) return stop("Connection lost");
     try {
       pc.restartIce();
-      send(await describe(pc));
+      // Only create a fresh offer when stable; restartIce() may already have
+      // started a negotiation that would make setLocalDescription() throw.
+      if (pc.signalingState === "stable") send(await describe(pc));
     } catch {
       stop("Reconnect failed");
     }
