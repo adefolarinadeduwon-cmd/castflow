@@ -65,6 +65,7 @@ export function connect(
   }
   let pc: RTCPeerConnection,
     stream: MediaStream,
+    useBridge = false,
     mixedAudio: { stop: () => void } | null = null,
     ended = false,
     timer: number,
@@ -240,6 +241,17 @@ export function connect(
         pc.connectionState === "failed" ||
         pc.connectionState === "disconnected"
       ) {
+        if (sender && useBridge && !recorder && stream) {
+          // User opted into local server mode: switch transports instead of
+          // dropping the whole session.
+          pc.close();
+          startBridge();
+          update({
+            recovering: false,
+            reason: "Direct route failed. Switched to local server mode.",
+          });
+          return;
+        }
         update({ recovering: true });
         setTimeout(() => {
           if (
@@ -395,8 +407,8 @@ export function connect(
         }
       }
       stream.getVideoTracks()[0].onended = () => stop();
-      const useBridge =
-        document.querySelector<HTMLInputElement>("#bridge")?.checked;
+      useBridge =
+        document.querySelector<HTMLInputElement>("#bridge")?.checked === true;
       const track = stream.getVideoTracks()[0];
       track.contentHint = mode.hint;
       const settings = track.getSettings();

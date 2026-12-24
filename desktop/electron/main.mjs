@@ -1,11 +1,15 @@
 import { app, BrowserWindow, Menu, Tray, dialog, nativeImage, utilityProcess } from "electron";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { StartupGuard, logLine } from "./recovery.mjs";
+
+const guard = new StartupGuard(path.join(os.homedir(), ".castflow"));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // In a packaged build the receiver sources live inside app.asar, which Node's
@@ -57,14 +61,19 @@ function freePort() {
   });
 }
 
-function startServer() {
-  // Always HTTPS on every interface: local viewing and phone pairing run
-  // together, no menu, no mode choice.
-  serverProcess = utilityProcess.fork(serverPath, ["--https", "--mdns"], {
+function startServer(safeMode) {
+  // Normal: HTTPS on every interface (local + phone pairing together).
+  // Safe mode (after repeated failed starts): HTTP on loopback only, no mDNS,
+  // so the graphical UI still opens for diagnosis.
+  const args = safeMode ? [] : ["--https", "--mdns"];
+  const host = safeMode ? "127.0.0.1" : process.env.CASTFLOW_HOST || "::";
+  const scheme = safeMode ? "http" : "https";
+  url = `${scheme}://127.0.0.1:${port}/`;
+  serverProcess = utilityProcess.fork(serverPath, args, {
     cwd: receiverDir,
     serviceName: "CastFlow Receiver",
     stdio: "pipe",
-    env: { ...process.env, PORT: port, HOST: process.env.CASTFLOW_HOST || "::" },
+    env: { ...process.env, PORT: port, HOST: host },
   });
   serverProcess.stdout?.on("data", (data) => process.stdout.write(String(data)));
   serverProcess.stderr?.on("data", (data) => process.stderr.write(String(data)));
@@ -73,10 +82,11 @@ function startServer() {
 function waitForServer(timeoutMs = 25000) {
   const started = Date.now();
   return new Promise((resolve, reject) => {
+    const client = url.startsWith("https") ? https : http;
     const attempt = () => {
-      const req = https.request(
+      const req = client.request(
         url,
-        { method: "GET", rejectUnauthorized: false },
+        url.startsWith("https") ? { method: "GET", rejectUnauthorized: false } : { method: "GET" },
         (res) => {
           res.resume();
           resolve();
@@ -256,20 +266,22 @@ app.on("certificate-error", (event, _contents, failedUrl, _error, _cert, callbac
 
 app.whenReady().then(async () => {
   try {
-    console.log("CastFlow ready:", { appPath: app.getAppPath(), packaged: app.isPackaged });
+    const safeMode = guard.begin();
+    console.log("CastFlow ready:", { appPath: app.getAppPath(), packaged: app.isPackaged, safeMode });
     port = String(await freePort());
-    url = `https://127.0.0.1:${port}/`;
     stageRuntime();
+    startServer(safeMode);
     console.log("Starting receiver at", url);
-    startServer();
     await waitForServer();
     console.log("Receiver responding");
     buildMenu();
     buildTray();
     createWindow();
+    guard.markHealthy();
     app.on("activate", showWindow);
   } catch (error) {
     console.error("CastFlow startup failed:", error);
+    logLine(guard.logFile, "startup failed: " + error.message);
     app.quit();
   }
 });

@@ -274,13 +274,16 @@ wss.on("connection", (s, r) => {
       return;
     }
     if (t === "join" && !s.receiver && !s.other) {
-      const limit = checkPairLimit(ip);
       const a = rooms.get(m.code);
-      if (!limit.ok) {
-        s.tell({ type: "invalid", retryIn: limit.wait });
-        return s.close();
-      }
       if (!a) {
+        // Only wrong codes are rate-limited. A valid rotating code is proof
+        // of authorization and must never be blocked by earlier failures
+        // from the same IP (e.g. other tabs or apps on the same machine).
+        const limit = checkPairLimit(ip);
+        if (!limit.ok) {
+          s.tell({ type: "invalid", retryIn: limit.wait });
+          return s.close();
+        }
         recordFail(ip);
         s.tell({ type: "invalid" });
         return s.close();

@@ -1,7 +1,7 @@
 {
   "name": "castflow-desktop",
   "productName": "CastFlow",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "CastFlow desktop receiver - free local screen mirroring",
   "author": {
     "name": "CastFlow contributors",
@@ -33,6 +33,7 @@
     },
     "files": [
       "main.mjs",
+      "recovery.mjs",
       "package.json",
       "tray.png",
       "receiver/**/*"
