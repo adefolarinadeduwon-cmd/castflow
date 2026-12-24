@@ -157,13 +157,28 @@ export function connect(
           sourceUrl = URL.createObjectURL(source);
           source.onsourceopen = () => {
             try {
-              const type =
+              const preferred =
                 typeof m.mimeType === "string" && m.mimeType
                   ? m.mimeType
                   : m.audio
                     ? 'video/webm; codecs="vp8,opus"'
                     : 'video/webm; codecs="vp8"';
-              buffer = source.addSourceBuffer(type);
+              const candidates = [...new Set([
+                preferred,
+                "video/webm",
+                'video/webm; codecs="vp8"',
+              ])];
+              let error: unknown = null;
+              for (const type of candidates) {
+                if (!MediaSource.isTypeSupported(type)) continue;
+                try {
+                  buffer = source.addSourceBuffer(type);
+                  break;
+                } catch (e) {
+                  error = e;
+                }
+              }
+              if (!buffer) throw error || new Error("No compatible WebM source buffer");
               buffer.onupdateend = pump;
               buffer.onerror = () => stop("Playback error");
               pump();
