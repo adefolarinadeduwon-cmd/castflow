@@ -27,7 +27,9 @@ export function connect(
     quality: QualityState = initialQuality(),
     appliedLevel = 0,
     busy = false,
-    lastReport = -1;
+    lastReport = -1,
+    sessionStart: number | null = null,
+    rttHistory: number[] = [];
   let mode = plan("Auto");
   let socket: WebSocket,
     token = "",
@@ -76,6 +78,8 @@ export function connect(
     sourceUrl: string,
     buffer: SourceBuffer;
   const queue: ArrayBuffer[] = [];
+  const queueTimestamps: number[] = [];
+  const MAX_QUEUE_SIZE = 64;
   function pump() {
     if (!buffer || buffer.updating || !queue.length) return;
     if (
@@ -84,6 +88,15 @@ export function connect(
     )
       buffer.remove(0, buffer.buffered.end(0) - 20);
     else buffer.appendBuffer(queue.shift()!);
+    // Maintain a sliding window of timestamps for delay calculation
+    const now = Date.now();
+    while (queueTimestamps.length > 0 && now - queueTimestamps[0] > 5000)
+      queueTimestamps.shift();
+  }
+  function recordQueueEvent() {
+    const now = Date.now();
+    queueTimestamps.push(now);
+    if (queueTimestamps.length > MAX_QUEUE_SIZE) queueTimestamps.shift();
   }
   const send = (data: any) => {
     if (data.type === "accept") mode = plan(data.profile);
@@ -106,6 +119,7 @@ export function connect(
       if (e.data instanceof ArrayBuffer) {
         if (queue.length > 32) return stop("Network too slow");
         queue.push(e.data);
+        recordQueueEvent();
         pump();
         return;
       }
@@ -261,8 +275,11 @@ export function connect(
       } catch {
         /* browser manages the buffer */
       }
-      if (e.track.kind === "video")
-        update({ stream: e.streams[0] || new MediaStream([e.track]) });
+      if (e.track.kind === "video") {
+        const startupMs = sessionStart !== null ? Date.now() - sessionStart : null;
+        update({ stream: e.streams[0] || new MediaStream([e.track]), startupMs });
+        sessionStart = null;
+      }
     };
     pc.onconnectionstatechange = () => {
       if (
@@ -302,6 +319,9 @@ export function connect(
       }
       if (pc.connectionState === "disconnected") update({ live: false });
     };
+    // P95 latency history buffer (kept to last 100 samples).
+    const rttHistory: number[] = [];
+    const MAX_HISTORY = 100;
     timer = window.setInterval(async () => {
       const stats = await pc.getStats();
       stats.forEach((r) => {
@@ -325,11 +345,20 @@ export function connect(
           ) {
             lastReport = feedback.timestamp;
             const encodedFps = delta("framesEncoded");
+            // Encoder queue delay: average age of items in the encode queue
+            const queueAge = queueTimestamps.length
+              ? Math.max(0, queueTimestamps.reduce((a, b) => a + (b - queueTimestamps[0]), 0) / queueTimestamps.length - queueTimestamps[0])
+              : 0;
+            // Track RTT p95 history
+            if (rttHistory.length >= MAX_HISTORY) rttHistory.shift();
+            const rtt = stats.get(r.remoteId)?.currentRoundTripTime;
+            if (typeof rtt === "number") rttHistory.push(rtt * 1000); // convert to ms
             const result = adaptQuality(quality, {
               targetFps: mode.fps,
               measuredEncodeFps: encodedFps ?? null,
               loss: feedback.fractionLost,
               jitterSec: feedback.jitter,
+              queueDelayMs: queueAge,
             });
             quality = result.state;
             const decision = result.decision;
@@ -357,15 +386,30 @@ export function connect(
             }
           }
         }
-        if (sender)
+        if (sender) {
+          // Compute p95 RTT from history
+          const sorted = [...rttHistory].sort((a, b) => a - b);
+          const p95Rtt = rttHistory.length
+            ? sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)]
+            : null;
+          const queueDelayMs = queueTimestamps.length
+            ? Math.max(0, queueTimestamps.reduce((a, b) => a + (b - queueTimestamps[0]), 0) / queueTimestamps.length - queueTimestamps[0])
+            : 0;
           send({
             type: "stats",
             rates: [
               stats.get(r.mediaSourceId)?.framesPerSecond,
               delta("framesEncoded"),
             ],
+            queueDelayMs,
+            p95RttMs: p95Rtt,
           });
-        else
+        } else {
+          // Compute p95 RTT from history for display
+          const sorted = [...rttHistory].sort((a, b) => a - b);
+          const p95Rtt = rttHistory.length
+            ? sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)]
+            : null;
           update({
             stats: {
               ...r,
@@ -377,8 +421,10 @@ export function connect(
               codec: stats.get(r.codecId)?.mimeType,
               decoder: r.decoderImplementation,
               efficient: r.powerEfficientDecoder,
+              p95RttMs: p95Rtt,
             },
           });
+        }
         previous = r;
       });
     }, 1000 / mode.hz);
@@ -420,6 +466,7 @@ export function connect(
       quality = initialQuality();
       appliedLevel = 0;
       mode = plan(profile);
+      sessionStart = Date.now();
       const { width, height, fps: frameRate } = mode;
       stream = await navigator.mediaDevices.getDisplayMedia({
         video: {

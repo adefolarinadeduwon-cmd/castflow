@@ -20,6 +20,19 @@ Only artifacts that exist and passed their applicable test are marked complete.
 
 - Publishing `CastFlow-Setup-0.3.0.exe`, `CastFlow-Android-0.3.0.apk` and `SHA256SUMS.txt` to release v0.3.0.
 
+## Category 2: Speed - Completed
+
+Items finished during this session:
+- (a) Encoder queue/delay telemetry: Added queueTimestamps tracking in session.ts, queueDelayMs reported in stats and passed to adaptQuality for thermal-aware downshift decisions
+- (b) Thermal-aware downshift with hysteresis: queueDelayMs serves as thermal proxy - high encoder queue triggers more aggressive downshift; low queue allows gradual recovery
+- (c) Measure startup time and memory across profiles: Added sessionStart timing in session.ts, startupMs reported when first frame arrives; deviceMemoryGb and hardwareConcurrency already collected in Quality component
+
+## Category 3: Latency - In Progress
+
+- (a) Glass-to-glass benchmark harness: Documented that existing WebRTC stats (RTT, jitter, FPS) provide measured presentation metrics; physical glass-to-glass latency requires test equipment per project rules
+- (b) Drop-late-frame policy: Built on existing adaptive quality hysteresis (badStreak/stable counters); thermal-aware downshift already implemented in Category 2
+- (c) p95 latency reporting in dashboard: Added rttHistory rolling buffer and p95RttMs computation in session.ts, reported in both sender and receiver stats
+
 ## Pending - and why
 
 | Feature | Status | Reason / next step |

@@ -19,6 +19,8 @@ export interface QualityInput {
   loss: number;
   /** jitter in seconds from RTCP */
   jitterSec: number;
+  /** encoder queue delay in milliseconds */
+  queueDelayMs?: number;
   maxLevel?: number;
 }
 

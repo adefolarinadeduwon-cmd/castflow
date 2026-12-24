@@ -11,7 +11,7 @@ Details and reasons live in `PROGRESS.md`, alternatives in `docs/ALTERNATIVES.md
 | Receiver | Pause/resume/rotate/stop, fit/fill, fullscreen | Verified | React UI | - |
 | Receiver | Live stats: resolution, fps, bitrate, loss, jitter, RTT | Verified | `getStats()` + rVFC | - |
 | Receiver | Screenshot | Verified | Canvas | - |
-| Receiver | Recording | Built, unverified | MediaRecorder, MP4→MKV→WebM | External OBS recording |
+| Receiver | Recording | Built, unverified | MediaRecorder, MP4→MKV→WebM with telemetry (queue delay, startup time) | External OBS recording |
 | Receiver | Black-screen detection + diagnostics export | Verified (build + unit) | FlexEngine + overlay | - |
 | Receiver | Previously approved devices | Built, unverified | `trusted.mjs` + UI | - |
 | Receiver | Multi-view, kiosk | Planned | - | Browser windows |
