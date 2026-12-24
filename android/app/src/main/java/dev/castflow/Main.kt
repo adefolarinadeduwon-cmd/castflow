@@ -48,7 +48,7 @@ open class SDP:SdpObserver{
  override fun onSetFailure(e:String){Cast.active?.stopSelf()}
 }
 class Cast:Service(){
- companion object { @Volatile var active:Cast?=null }
+ companion object { @Volatile var active:Cast?=null; @Volatile var initialized=false }
  private var socket:WebSocket?=null
  private var pc:PeerConnection?=null
  private var capture:ScreenCapturerAndroid?=null
@@ -114,11 +114,24 @@ class Cast:Service(){
        "recovering"->status("Waiting for receiver…")
        "restored"->{attempt=0;status("Reconnected");reconnectMedia()}
        "invalid"->{status("Invalid or expired code");stopSelf()}
-       "accept"->start(i.getParcelableExtra<Intent>("token")!!,m.optString("profile"))
-       "answer"->pc?.setRemoteDescription(SDP(),SessionDescription(SessionDescription.Type.ANSWER,m.getString("sdp")))
-       else->stopSelf()
+       "accept"->{
+        val tok=i.getParcelableExtra<Intent>("token")
+        if(tok==null){status("Screen capture permission was lost. Share again.");stopSelf()}
+        else start(tok,m.optString("profile"))
+       }
+       "answer"->pc?.setRemoteDescription(SDP(),SessionDescription(SessionDescription.Type.ANSWER,m.optString("sdp")))
+       "pause"->track?.setEnabled(false)
+       "resume"->track?.setEnabled(true)
+       "ice"->{
+        if(m.has("candidate")&&!m.isNull("candidate")){
+         val cand=IceCandidate(m.optString("sdpMid",null),m.optInt("sdpMLineIndex",0),m.getString("candidate"))
+         pc?.addIceCandidate(cand)
+        }
+       }
+       "trusted","ticket","recovering","restored","invalid","stats","bridge"->Unit
+       else->status("Ignoring unknown receiver message: "+m.optString("type"))
       }
-     }.onFailure{stopSelf()}
+     }.onFailure{status("Protocol error: "+it.message)}
     }
    }
   })
@@ -138,7 +151,10 @@ class Cast:Service(){
  fun start(token:Intent,profile:String){
   size=if(profile=="Lite")540 else if(profile=="Battery"||profile=="Gaming"||Build.VERSION.SDK_INT<29)720 else 1080
   fps=if(profile=="Lite")24 else if(profile=="Battery"||Build.VERSION.SDK_INT<29)30 else 60
-  PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(this).createInitializationOptions())
+  if(!initialized){
+   PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(this).createInitializationOptions())
+   initialized=true
+  }
   val ctx=EglBase.create().also{egl=it}.eglBaseContext
   val f=PeerConnectionFactory.builder().setVideoEncoderFactory(DefaultVideoEncoderFactory(ctx,true,true)).setVideoDecoderFactory(DefaultVideoDecoderFactory(ctx)).createPeerConnectionFactory()
   factory=f
@@ -168,7 +184,10 @@ class Cast:Service(){
   p.createOffer(object:SDP(){override fun onCreateSuccess(s:SessionDescription){p.setLocalDescription(SDP(),s)}},MediaConstraints())
  }
  override fun onDestroy(){
-  active=null;socket?.close(1000,"stop");capture?.stopCapture();capture?.dispose()
-  pc?.dispose();track?.dispose();source?.dispose();helper?.dispose();factory?.dispose();egl?.release();super.onDestroy()
+  active=null
+  listOf<() -> Unit>({socket?.close(1000,"stop")},{capture?.stopCapture()},{capture?.dispose()},
+   {pc?.dispose()},{track?.dispose()},{source?.dispose()},{helper?.dispose()},
+   {factory?.dispose()},{egl?.release()}).forEach{runCatching{it()}}
+  super.onDestroy()
  }
 }
