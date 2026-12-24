@@ -334,15 +334,24 @@ function App() {
         )
           v.currentTime = v.buffered.end(v.buffered.length - 1) - 0.22;
         if (s.bridge || s.local)
-          set((old: any) => ({
-            ...old,
-            stats: {
+          set((old: any) => {
+            const next = {
               frameWidth: v.videoWidth,
               frameHeight: v.videoHeight,
               codec: s.bridge ? "VP8" : undefined,
-              framesDropped: v.getVideoPlaybackQuality().droppedVideoFrames,
-            },
-          }));
+              framesDropped: quality?.droppedVideoFrames ?? 0,
+            };
+            const prev = old.stats || {};
+            // Bail out of React reconciliation when nothing changed.
+            if (
+              prev.frameWidth === next.frameWidth &&
+              prev.frameHeight === next.frameHeight &&
+              prev.codec === next.codec &&
+              prev.framesDropped === next.framesDropped
+            )
+              return old;
+            return { ...old, stats: next };
+          });
         const sampleRtt = Number(s.stats?.rtt) * 1000;
         if (Number.isFinite(sampleRtt) && sampleRtt >= 0) {
           rttHistory.current.push(sampleRtt);
@@ -557,33 +566,33 @@ function App() {
         ?.requestFullscreen()
         .catch(() => open("Fullscreen unavailable"));
   }
+  const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandler.current = (e: KeyboardEvent) => {
+    if (modal || sender || e.ctrlKey || e.metaKey) return;
+    if (e.repeat) return;
+    if (e.key === "Escape" && clean) output(false);
+    if (e.key === "o" && (clean || active)) output(!clean);
+    if (e.key === "b" && active && !blackout) hide(true);
+    if (e.key === "x" && active) disconnect();
+    if (e.key === "f") expand();
+    if (active && !blackout) {
+      if (e.key === "m") volume(vol ? 0 : 0.7);
+      if (e.key === "s") capture();
+      if (e.key === "r") toggleRecording();
+    }
+  };
+  // Register listeners once; read fresh state through the ref so 1 Hz stats
+  // re-renders never churn event listeners.
   useEffect(() => {
-    function key(e: KeyboardEvent) {
-      if (modal || sender || e.ctrlKey || e.metaKey) return;
-      if (e.repeat) return;
-      if (e.key === "Escape" && clean) output(false);
-      if (e.key === "o" && (clean || active)) output(!clean);
-      if (e.key === "b" && active && !blackout) {
-        hide(true);
-      }
-      if (e.key === "x" && active) disconnect();
-      if (e.key === "f") expand();
-      if (active && !blackout) {
-        if (e.key === "m") volume(vol ? 0 : 0.7);
-        if (e.key === "s") capture();
-        if (e.key === "r") toggleRecording();
-      }
-    }
-    function change() {
-      fullscreen(!!document.fullscreenElement);
-    }
+    const key = (e: KeyboardEvent) => keyHandler.current(e);
+    const change = () => fullscreen(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", change);
     window.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("fullscreenchange", change);
       window.removeEventListener("keydown", key);
     };
-  });
+  }, []);
   useEffect(() => {
     if (video.current) video.current.volume = vol;
   }, [vol, active]);

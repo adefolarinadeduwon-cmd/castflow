@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-24T13:50:56.729Z",
+  "durationSeconds": 10,
+  "source": "ffmpeg testsrc2 1920x1080 60fps Y4M (synthetic, deterministic)",
+  "browser": "Chromium/Edge headless via Playwright",
+  "receiver": {
+    "longTasks": 0,
+    "maxLongTaskMs": 0,
+    "rafFps": 60.8
+  },
+  "sender": {
+    "longTasks": 1,
+    "maxLongTaskMs": 749,
+    "rafFps": 21.6
+  }
+}

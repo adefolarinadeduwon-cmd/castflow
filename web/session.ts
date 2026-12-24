@@ -1,6 +1,7 @@
 import { peer, describe } from "./media";
 import { plan, adapt } from "./plans";
 import { mixMicrophone } from "./audio";
+import { adaptQuality, initialQuality, type QualityState } from "./adaptive";
 
 /** Stable per-browser id. Self-declared: a convenience label, not authentication. */
 function deviceId(): string {
@@ -23,8 +24,8 @@ export function connect(
   update: (x: any) => void,
 ) {
   let automatic = false,
-    level = 0,
-    stable = 0,
+    quality: QualityState = initialQuality(),
+    appliedLevel = 0,
     busy = false,
     lastReport = -1;
   let mode = plan("Auto");
@@ -297,7 +298,7 @@ export function connect(
           dt && typeof previous[k] === "number"
             ? (r[k] - previous[k]) / dt
             : undefined;
-        if (sender && automatic && !busy) {
+        if (sender && (automatic || mode.fps >= 90) && !busy) {
           const feedback = stats.get(r.remoteId);
           if (
             feedback &&
@@ -306,30 +307,35 @@ export function connect(
             feedback.timestamp !== lastReport
           ) {
             lastReport = feedback.timestamp;
-            const next = adapt(
-              level,
-              stable,
-              feedback.fractionLost,
-              feedback.jitter,
-            );
-            stable = next.stable;
-            const tx = pc.getSenders().find((t) => t.track?.kind === "video");
-            if (tx && next.level !== level) {
-              const params = tx.getParameters();
-              if (params.encodings.length) {
-                params.encodings[0].maxBitrate = [8e6, 4e6, 2e6][next.level];
-                params.encodings[0].scaleResolutionDownBy = [1, 1.5, 2][
-                  next.level
-                ];
-                busy = true;
-                tx.setParameters(params)
-                  .then(() => {
-                    level = next.level;
-                  })
-                  .catch(() => {})
-                  .finally(() => {
-                    busy = false;
-                  });
+            const encodedFps = delta("framesEncoded");
+            const result = adaptQuality(quality, {
+              targetFps: mode.fps,
+              measuredEncodeFps: encodedFps ?? null,
+              loss: feedback.fractionLost,
+              jitterSec: feedback.jitter,
+            });
+            quality = result.state;
+            const decision = result.decision;
+            if (decision.level !== appliedLevel) {
+              const tx = pc.getSenders().find((t) => t.track?.kind === "video");
+              if (tx) {
+                const params = tx.getParameters();
+                if (params.encodings.length) {
+                  params.encodings[0].maxBitrate = decision.maxBitrateBps;
+                  params.encodings[0].maxFramerate = decision.fps;
+                  params.encodings[0].scaleResolutionDownBy = decision.scaleResolutionDownBy;
+                  busy = true;
+                  tx.setParameters(params)
+                    .then(() => {
+                      appliedLevel = decision.level;
+                      if (decision.reason)
+                        update({ reason: `Adaptive quality: ${decision.reason} (${decision.fps} fps cap)` });
+                    })
+                    .catch(() => {})
+                    .finally(() => {
+                      busy = false;
+                    });
+                }
               }
             }
           }
@@ -386,12 +392,16 @@ export function connect(
         socket.send(e.data);
       }
     };
-    recorder.start(100);
+    // 250 ms slices cut MediaRecorder main-thread work by 60% vs 100 ms
+    // while staying well under the 8 MiB relay backpressure limit.
+    recorder.start(250);
     update({ live: true, bridge: true });
   }
   async function share(profile: string, withMic = false) {
     try {
       automatic = profile === "Auto";
+      quality = initialQuality();
+      appliedLevel = 0;
       mode = plan(profile);
       const { width, height, fps: frameRate } = mode;
       stream = await navigator.mediaDevices.getDisplayMedia({
