@@ -1233,7 +1233,16 @@ function App() {
                 <ul className="trustedList">
                   {s.trusted.map((d: any) => (
                     <li key={d.id}>
-                      <span>{d.name}</span>
+                      <span>
+                        {d.name}
+                        <small>
+                          {" "}
+                          · last seen{" "}
+                          {d.lastSeen
+                            ? new Date(d.lastSeen).toLocaleString()
+                            : "Never"}
+                        </small>
+                      </span>
                       <button
                         className="stop"
                         onClick={() =>
