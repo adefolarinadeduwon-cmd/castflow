@@ -1,5 +1,6 @@
 import { peer, describe } from "./media";
 import { plan, adapt } from "./plans";
+import { mixMicrophone } from "./audio";
 
 /** Stable per-browser id. Self-declared: a convenience label, not authentication. */
 function deviceId(): string {
@@ -64,6 +65,7 @@ export function connect(
   }
   let pc: RTCPeerConnection,
     stream: MediaStream,
+    mixedAudio: { stop: () => void } | null = null,
     ended = false,
     timer: number,
     previous: any;
@@ -91,6 +93,7 @@ export function connect(
     if (recorder?.state === "recording") recorder.stop();
     if (sourceUrl) URL.revokeObjectURL(sourceUrl);
     clearInterval(timer);
+    mixedAudio?.stop();
     stream?.getTracks().forEach((t) => t.stop());
     pc?.close();
     socket.close(1000);
@@ -364,7 +367,7 @@ export function connect(
     recorder.start(100);
     update({ live: true, bridge: true });
   }
-  async function share(profile: string) {
+  async function share(profile: string, withMic = false) {
     try {
       automatic = profile === "Auto";
       mode = plan(profile);
@@ -380,6 +383,16 @@ export function connect(
       if (ended) {
         stream.getTracks().forEach((t) => t.stop());
         return;
+      }
+      if (withMic) {
+        const mixed = await mixMicrophone(stream);
+        if (mixed && !ended) {
+          mixedAudio = mixed;
+          // Keep the original display audio tracks alive: the AudioContext
+          // reads them. mixedAudio.stop() stops them when the session ends.
+          stream.getVideoTracks().forEach((t) => t.stop());
+          stream = mixed.stream;
+        }
       }
       stream.getVideoTracks()[0].onended = () => stop();
       const useBridge =

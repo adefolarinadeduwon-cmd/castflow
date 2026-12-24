@@ -620,9 +620,18 @@ function App() {
                   <input type="checkbox" id="bridge" /> Use local server mode if
                   direct casting fails. The server can read the stream.
                 </label>
+                <label>
+                  <input type="checkbox" id="mic" /> Add microphone audio
+                  (mixed with captured sound)
+                </label>
                 <button
                   className="primary"
-                  onClick={() => session.current?.share(s.profile)}
+                  onClick={() =>
+                    session.current?.share(
+                      s.profile,
+                      document.querySelector<HTMLInputElement>("#mic")?.checked === true,
+                    )
+                  }
                 >
                   Choose a screen
                 </button>

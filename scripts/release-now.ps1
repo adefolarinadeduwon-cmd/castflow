@@ -3,7 +3,8 @@
 param(
   [Parameter(Mandatory = $true)][string]$Version,
   [Parameter(Mandatory = $true)][string]$Notes,
-  [switch]$SkipInstall
+  [switch]$SkipInstall,
+  [switch]$SkipBuild
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -21,26 +22,30 @@ $raw = [IO.File]::ReadAllText($pkgPath)
 $raw = [regex]::Replace($raw, '"version"\s*:\s*"[^"]+"', '"version": "' + $Version + '"')
 [IO.File]::WriteAllText($pkgPath, $raw, (New-Object System.Text.UTF8Encoding($false)))
 
-Step "Stop running CastFlow instances and clear staging"
+Step "Stop running CastFlow instances"
 Get-Process CastFlow -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
-Remove-Item (Join-Path $root "release-assets\win-unpacked"), (Join-Path $root "release-assets\win-unpacked.tmp") -Recurse -Force -ErrorAction SilentlyContinue
-
-Step "Stage receiver and build Windows installer"
-node scripts/stage-electron.mjs
 $exe = Join-Path $root "release-assets\CastFlow-Setup-$Version.exe"
-Push-Location (Join-Path $root "desktop\electron")
-try {
-  $attempt = 0
-  do {
-    $attempt++
-    Remove-Item (Join-Path $root "release-assets\win-unpacked"), (Join-Path $root "release-assets\win-unpacked.tmp") -Recurse -Force -ErrorAction SilentlyContinue
-    npm run dist
-    if (Test-Path $exe) { break }
-    Write-Host "Packaging hit a transient file lock; retrying ($attempt/3)..."
-    Start-Sleep -Seconds 6
-  } while ($attempt -lt 3)
-} finally { Pop-Location }
+if (-not $SkipBuild) {
+  Remove-Item (Join-Path $root "release-assets\win-unpacked"), (Join-Path $root "release-assets\win-unpacked.tmp") -Recurse -Force -ErrorAction SilentlyContinue
+  Step "Stage receiver and build Windows installer"
+  node scripts/stage-electron.mjs
+  Push-Location (Join-Path $root "desktop\electron")
+  try {
+    $attempt = 0
+    do {
+      $attempt++
+      if ($attempt % 2 -eq 1) {
+        Remove-Item (Join-Path $root "release-assets\win-unpacked"), (Join-Path $root "release-assets\win-unpacked.tmp") -Recurse -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+      }
+      npm run dist
+      if (Test-Path $exe) { break }
+      Write-Host "Packaging hit a transient file lock; retrying ($attempt/6)..."
+      Start-Sleep -Seconds 10
+    } while ($attempt -lt 6)
+  } finally { Pop-Location }
+}
 if (-not (Test-Path $exe)) { throw "Installer missing: $exe" }
 
 Step "Verify installer (clean install in staging dir)"
