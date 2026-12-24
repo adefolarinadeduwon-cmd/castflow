@@ -173,7 +173,17 @@ export function connect(
           update({ stream: sourceUrl, live: true, bridge: true });
           break;
         case "offer":
-          if (!pc) init();
+          // A previous failed connection can leave pc in the "closed" state;
+          // recreate it so a re-pair (new code) succeeds instead of killing
+          // the receiver session.
+          if (!pc || pc.signalingState === "closed") {
+            try {
+              pc?.close();
+            } catch {
+              /* already closed */
+            }
+            init();
+          }
           await pc.setRemoteDescription({ type: "offer", sdp: m.sdp });
           send(await describe(pc));
           break;
