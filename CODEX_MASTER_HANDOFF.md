@@ -23,7 +23,7 @@ Free, local-first screen mirroring / gaming capture / streaming studio for Andro
 | --- | --- |
 | Repo | `C:\Users\DELL\Downloads\castflow` (`git main`) |
 | GitHub | https://github.com/adefolarinadeduwon-cmd/castflow (public, MIT) |
-| Releases | https://github.com/adefolarinadeduwon-cmd/castflow/releases (latest **v0.3.6**, installed on this PC; v0.3.5 is also live) |
+| Releases | https://github.com/adefolarinadeduwon-cmd/castflow/releases (latest **v0.3.8**, installed on this PC) |
 | Installed on this PC | `C:\Users\DELL\AppData\Local\Programs\CastFlow\CastFlow.exe` (double-click, native window, no browser/terminal) |
 | Handoff folder | `C:\Users\DELL\Downloads\CastFlow-Handoff` (copy of latest EXE + checksums + status docs) |
 | Auth | `gh` logged in as `adefolarinadeduwon-cmd` with `repo` + `workflow`; `gh auth setup-git` done |
@@ -32,7 +32,7 @@ Free, local-first screen mirroring / gaming capture / streaming studio for Andro
 | Security | `npm audit`: 0 vulnerabilities; strict CSP + nosniff + anti-framing; origin allow-list; exponential pairing lockout |
 | Release pipeline | `scripts/release-now.ps1` (build → smoke test → install on this PC → commit/push → GitHub release + SHA-256) |
 
-**Current split (hand-in-hand):** OpenCode completed the Connections reliability fixes and the **Recording** category (pause/resume, storage pre-check, timestamped filenames, format negotiation) in 0.3.5–0.3.6. Codex should take **Speed**, **Latency**, **Video quality**, **Audio** or **Extra features** from §6, never duplicate OpenCode's work, and always `git pull --rebase` before starting.
+**Current split (hand-in-hand):** OpenCode completed Connections reliability (0.3.5), Recording (0.3.6), Latency p50/p95 dashboard (0.3.7) and the in-app Windows Firewall button (0.3.8). Codex should take **Speed**, **Video quality**, **Audio** or **Extra features** from §6, never duplicate OpenCode's work, and always `git pull --rebase` before starting.
 
 ## 3. First commands (before any edit)
 
